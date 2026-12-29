@@ -16,6 +16,10 @@ const SAME_ORIGIN = 'http://same-origin.invalid';
  * look like paths but are not — "//evil.example" and "/\evil.example" are both
  * protocol-relative to a browser, and the URL parser strips tabs and newlines,
  * so "/\t/evil.example" becomes "//evil.example".
+ *
+ * The value *returned* is checked too, not only the value received: parsing
+ * also resolves dot segments, so an input that starts with a single slash can
+ * come out starting with two.
  */
 export function safeRedirectPath(next: string | null | undefined, fallback = '/profile'): string {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) {
@@ -33,5 +37,7 @@ export function safeRedirectPath(next: string | null | undefined, fallback = '/p
   // Returning to the login page after logging in would just show it again.
   if (url.pathname === '/login' || url.pathname.startsWith('/login/')) return fallback;
 
-  return `${url.pathname}${url.search}${url.hash}`;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  if (path.startsWith('//')) return fallback;
+  return path;
 }

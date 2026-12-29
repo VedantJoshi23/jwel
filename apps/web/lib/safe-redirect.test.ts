@@ -7,6 +7,8 @@ describe('safeRedirectPath', () => {
     ['/product/diamond-halo-ring', '/product/diamond-halo-ring'],
     ['/search?q=ring&sort=price', '/search?q=ring&sort=price'],
     ['/profile#orders', '/profile#orders'],
+    ['/collections/../cart', '/cart'],
+    ['/search?q=a//b', '/search?q=a//b'],
   ])('keeps a same-site path: %s', (next, expected) => {
     expect(safeRedirectPath(next)).toBe(expected);
   });
@@ -17,6 +19,10 @@ describe('safeRedirectPath', () => {
     ['a backslash protocol-relative URL', '/\\phishing.example'],
     ['a tab smuggled between the slashes', '/\t/phishing.example'],
     ['a newline smuggled between the slashes', '/\n/phishing.example'],
+    ['a dot segment that resolves to a double slash', '/.//phishing.example'],
+    ['a parent segment that resolves to a double slash', '/x/..//phishing.example'],
+    ['an encoded dot segment that resolves to a double slash', '/%2e//phishing.example'],
+    ['a dot segment followed by a backslash', '/./\\phishing.example'],
     ['a javascript: URL', 'javascript:alert(document.cookie)'],
     ['a data: URL', 'data:text/html,<script>alert(1)</script>'],
     ['a relative path with no leading slash', 'phishing.example'],
