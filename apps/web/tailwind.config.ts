@@ -115,9 +115,9 @@ const config: Config = {
       },
 
       fontFamily: {
-        display: ['var(--font-display)', 'serif'],
-        sans: ['var(--font-sans)', 'Helvetica', 'Arial', 'sans-serif'],
-        mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        display: ['var(--font-display-ext)', 'var(--font-display)', 'serif'],
+        sans: ['var(--font-sans-ext)', 'var(--font-sans)', 'Helvetica', 'Arial', 'sans-serif'],
+        mono: ['var(--font-mono-ext)', 'var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
 
       boxShadow: {
