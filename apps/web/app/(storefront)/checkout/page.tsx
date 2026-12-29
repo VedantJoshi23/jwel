@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useCart } from '@/hooks/use-cart';
+import { accountQueryKey } from '@/lib/account-query-key';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -73,7 +74,7 @@ export default function CheckoutPage() {
   // sentinel, not an id, so the blank form (below) stays the only path for a
   // first-time or address-less shopper without a separate code path.
   const { data: savedAddresses } = useQuery({
-    queryKey: ['addresses'],
+    queryKey: accountQueryKey(user?.id, 'addresses'),
     queryFn: () => listAddresses(token!),
     enabled: !!token,
   });

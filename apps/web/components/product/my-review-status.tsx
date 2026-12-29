@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { accountQueryKey } from '@/lib/account-query-key';
 import { useAuth } from '@/hooks/use-auth';
 import { getMyReview } from '@/lib/api/products';
 import { RatingStars } from './rating-stars';
@@ -38,10 +39,10 @@ interface MyReviewStatusProps {
  * bug, not the fix (§7 edge case 3).
  */
 export function MyReviewStatus({ productId, emptyFallback = null }: MyReviewStatusProps) {
-  const { token, isAuthenticated } = useAuth();
+  const { token, user, isAuthenticated } = useAuth();
 
   const { data, isLoading } = useQuery({
-    queryKey: ['myReview', productId],
+    queryKey: accountQueryKey(user?.id, 'myReview', productId),
     queryFn: () => getMyReview(token!, productId),
     enabled: isAuthenticated && Boolean(token),
   });
