@@ -17,6 +17,36 @@ validator:
   constitution: knowledge/constitution/CONSTITUTION.md
   # ADR-0007: root-level *.md files and docs/ are advisory, never binding.
   advisory_paths: ["*.md", "docs/**"]
+# Third-party agent skills the owner agreed to on 2026-12-29 (Oriveda ADR-0009 rules 1 and 2).
+# Copied unedited to .claude/skills/ at the pin. `hooks` and `network` say what was approved.
+companion_skills:
+- name: security-audit
+  enabled: true
+  source: https://github.com/cloudflare/security-audit-skill
+  pin: ff8913ca900023b4b50b7d0db54fb9c321d7d29f
+  purpose: Security review of the codebase and of High-tier slices
+  hooks: none
+  network: >-
+    Approved: the dependency check's advisory lookup, which sends public package names and
+    versions to api.osv.dev. Not approved: downloading package sources.
+- name: impeccable
+  enabled: true
+  source: https://github.com/pbakaus/impeccable
+  pin: 4216d6b1d942f86182a098b63badabaff4019138
+  purpose: Interface review and interface work. The owner's explicit choice; not on Oriveda's recommended list.
+  # Refused: its edit hook. It must not write PRODUCT.md or DESIGN.md, or save findings in this repository.
+  hooks: none
+  network: >-
+    Approved: one download of its detector engine from the author's GitHub releases, verified
+    against the skill's checksums. Not approved: update checks, telemetry, catalog requests, sign-in.
+- name: grilling
+  enabled: true
+  source: https://github.com/mattpocock/skills
+  pin: 49dd158d1076134a641b33efb035946536778336
+  # The owner's own installed copy (mattpocock-skills 1.3.1), not copied into this project.
+  purpose: Interviewing the owner
+  hooks: none
+  network: none
 documents:
 - id: ARCH-001
   title: Jwel / ELYSIAN — System Architecture
