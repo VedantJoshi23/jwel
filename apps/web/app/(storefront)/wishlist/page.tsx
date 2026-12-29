@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { accountQueryKey } from '@/lib/account-query-key';
 import { useAuth } from '@/hooks/use-auth';
 import { useCart } from '@/hooks/use-cart';
 import { useCartDrawer } from '@/lib/cart-drawer-store';
@@ -37,21 +38,21 @@ function isUnavailable(item: WishlistItem): boolean {
  * in the storefront could reach any of it.
  */
 export default function WishlistPage() {
-  const { token, isAuthenticated } = useAuth();
+  const { token, user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const { addLine } = useCart();
   const openBag = useCartDrawer((s) => s.open);
   const [copied, setCopied] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['wishlist'],
+    queryKey: accountQueryKey(user?.id, 'wishlist'),
     queryFn: () => getWishlist(token!),
     enabled: Boolean(token),
   });
 
   const remove = useMutation({
     mutationFn: (variantId: string) => removeFromWishlist(token!, variantId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wishlist'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: accountQueryKey(user?.id, 'wishlist') }),
   });
 
   if (!isAuthenticated) {

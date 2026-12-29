@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { accountQueryKey } from '@/lib/account-query-key';
 import { useAuth } from '@/hooks/use-auth';
 import { listAddresses, addAddress } from '@/lib/api/users';
 import { useForm } from 'react-hook-form';
@@ -87,8 +88,9 @@ export default function ProfilePage() {
  * `DOM-RETURNS` models them: each item may have at most one request, ever.
  */
 function OrdersTab({ token }: { token: string }) {
-  const { data, isLoading } = useQuery({ queryKey: ['orders'], queryFn: () => getOrders(token) });
-  const returns = useQuery({ queryKey: ['returns'], queryFn: () => getReturns(token) });
+  const { user } = useAuth();
+  const { data, isLoading } = useQuery({ queryKey: accountQueryKey(user?.id, 'orders'), queryFn: () => getOrders(token) });
+  const returns = useQuery({ queryKey: accountQueryKey(user?.id, 'returns'), queryFn: () => getReturns(token) });
 
   if (isLoading) return <p className="text-ink-secondary">Loading orders…</p>;
   if (!data || data.items.length === 0) return <p className="text-ink-secondary">You have no orders yet.</p>;
@@ -166,7 +168,8 @@ const RETURN_STATUS_TONE: Record<ReturnStatus, 'default' | 'success' | 'warning'
  * to contact us rather than offering a button.
  */
 function ReturnsTab({ token }: { token: string }) {
-  const { data, isLoading } = useQuery({ queryKey: ['returns'], queryFn: () => getReturns(token) });
+  const { user } = useAuth();
+  const { data, isLoading } = useQuery({ queryKey: accountQueryKey(user?.id, 'returns'), queryFn: () => getReturns(token) });
 
   if (isLoading) return <p className="text-ink-secondary">Loading returns…</p>;
   if (!data || data.length === 0) {
@@ -227,8 +230,9 @@ const PROFILE_ADDRESS_FIELDS = [
 ] as const;
 
 function AddressesTab({ token }: { token: string }) {
+  const { user } = useAuth();
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['addresses'],
+    queryKey: accountQueryKey(user?.id, 'addresses'),
     queryFn: () => listAddresses(token),
   });
   // Same schema as checkout, because a saved address is copied into an order

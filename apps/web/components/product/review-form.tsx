@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { accountQueryKey } from '@/lib/account-query-key';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,7 @@ import { cn } from '@/lib/utils';
 import { reviewSchema, type ReviewFormInput, type ReviewFormValues } from '@/lib/validation/review';
 
 export function ReviewForm({ productId }: { productId: string }) {
-  const { token, isAuthenticated } = useAuth();
+  const { token, user, isAuthenticated } = useAuth();
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const [hoverRating, setHoverRating] = useState(0);
@@ -43,7 +44,7 @@ export function ReviewForm({ productId }: { productId: string }) {
   // the submission form again and could 409 trying to resubmit. Gating on
   // the real record instead of a local flag fixes that for free.
   const { data: myReview, isLoading } = useQuery({
-    queryKey: ['myReview', productId],
+    queryKey: accountQueryKey(user?.id, 'myReview', productId),
     queryFn: () => getMyReview(token!, productId),
     enabled: isAuthenticated && Boolean(token),
   });
@@ -79,7 +80,7 @@ export function ReviewForm({ productId }: { productId: string }) {
         title: values.title?.trim() || undefined,
         body: values.body.trim(),
       });
-      await queryClient.invalidateQueries({ queryKey: ['myReview', productId] });
+      await queryClient.invalidateQueries({ queryKey: accountQueryKey(user?.id, 'myReview', productId) });
       toast.success('Review submitted', { description: 'It will appear once approved by our team.' });
     } catch (err) {
       const message =
@@ -93,7 +94,7 @@ export function ReviewForm({ productId }: { productId: string }) {
       // saying otherwise (a second tab, most likely) — refetch so this form
       // hides itself instead of staying up to invite a second failed attempt.
       if (err instanceof ApiError && err.statusCode === 409) {
-        await queryClient.invalidateQueries({ queryKey: ['myReview', productId] });
+        await queryClient.invalidateQueries({ queryKey: accountQueryKey(user?.id, 'myReview', productId) });
       }
     }
   }

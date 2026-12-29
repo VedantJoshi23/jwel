@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { accountQueryKey } from '@/lib/account-query-key';
 import { useAuth } from './use-auth';
 import { addToWishlist, getWishlist, removeFromWishlist } from '@/lib/api/wishlist';
 
@@ -16,11 +17,11 @@ import { addToWishlist, getWishlist, removeFromWishlist } from '@/lib/api/wishli
  * query key, one invalidation path, one place to get the auth gate right.
  */
 export function useWishlistToggle(variantId: string) {
-  const { token, isAuthenticated } = useAuth();
+  const { token, user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
 
   const wishlist = useQuery({
-    queryKey: ['wishlist'],
+    queryKey: accountQueryKey(user?.id, 'wishlist'),
     queryFn: () => getWishlist(token!),
     enabled: Boolean(token),
   });
@@ -30,7 +31,7 @@ export function useWishlistToggle(variantId: string) {
   const mutation = useMutation({
     mutationFn: () =>
       saved ? removeFromWishlist(token!, variantId) : addToWishlist(token!, variantId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wishlist'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: accountQueryKey(user?.id, 'wishlist') }),
   });
 
   return {
