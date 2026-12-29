@@ -25,6 +25,14 @@ and
 [OV-001](.oriveda-framework/knowledge/discovery/OV-001-discovery-protocol.md),
 because this project has no Frozen specs of its own to chain from yet.
 
+## Agent skills and emoji
+
+- When using any agent skill, follow Oriveda's
+  [ADR-0009](.oriveda-framework/knowledge/decisions/ADR-0009-companion-skills.md).
+  The skills recorded for this project are under `companion_skills:` in
+  [knowledge/manifest.yaml](knowledge/manifest.yaml), once the owner agrees to any.
+- Use no emoji: ADR-0009 rule 9.
+
 ## This project's own knowledge base
 
 [knowledge/](knowledge/) holds **this project's** artifacts — not Oriveda's.
