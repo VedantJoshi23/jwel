@@ -18,7 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const { items } = await getProducts({ pageSize: 100 }, 3600);
     const productEntries: MetadataRoute.Sitemap = items.map((product) => ({
-      url: `${SITE_URL}/product/${product.slug}`,
+      url: `${SITE_URL}/product/${encodeURIComponent(product.slug)}`,
       changeFrequency: 'weekly',
       priority: 0.6,
     }));

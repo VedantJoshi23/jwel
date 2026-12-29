@@ -19,6 +19,7 @@ import { PincodeCheck } from '@/components/shipping/pincode-check';
 import { getFrequentlyBoughtTogether } from '@/lib/api/recommendations';
 import { RevealSection } from '@/components/motion/reveal';
 import { formatMinorUnits } from '@/lib/money';
+import { serializeJsonLd } from '@/lib/json-ld';
 import { brand } from '@/lib/brand';
 
 interface ProductPageProps {
@@ -84,7 +85,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   return (
     <div>
       {/* eslint-disable-next-line react/no-danger */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
       <div className="px-6 py-6 lg:px-8">
         {/*
