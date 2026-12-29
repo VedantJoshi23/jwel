@@ -5,8 +5,8 @@ project: jwel
 framework:
   name: Oriveda
   submodule: .oriveda-framework
-  version: 0.3.0
-  commit: fb521e4
+  version: 0.4.0
+  commit: 93f4c7b
 # jwel's own facts, stated for the validator (Oriveda ADR-0004 v0.2.0, release 0.3.0).
 # The aliases follow CONSTITUTION §6 (Proposal → Draft → Review → Approved → Frozen) and
 # ADR-0007: an Accepted ADR binds and changes only by addendum or supersession.
@@ -652,6 +652,12 @@ decisions:
 - id: ADR-0036
   title: Adopt Oriveda v0.3.0 (fb521e4) — jwel's Validator Settings
   path: knowledge/decisions/ADR-0036-adopt-oriveda-0-3-validator-settings.md
+  status: Accepted
+  version: 0.1.0
+  milestone: M8
+- id: ADR-0037
+  title: Adopt Oriveda v0.4.0 (93f4c7b) — Companion Skill Rules
+  path: knowledge/decisions/ADR-0037-adopt-oriveda-0-4-companion-skill-rules.md
   status: Accepted
   version: 0.1.0
   milestone: M8
