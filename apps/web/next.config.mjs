@@ -69,9 +69,11 @@ const nextConfig = {
   output: 'standalone',
   outputFileTracingRoot: path.join(__dirname, '../../'),
   images: {
-    // `**.amazonaws.com` — the S3StorageProvider's default resolveUrl() shape
-    // (ports/storage-provider.port.ts); add your CloudFront domain here too
-    // if CDN_BASE_URL is configured. `localhost:4000` — the
+    // Only hosts this shop controls. The optimizer fetches and decodes whatever
+    // a listed host serves, so a shared-hosting wildcard (`**.amazonaws.com`,
+    // which used to be here) would let anyone with an account there choose the
+    // input. If STORAGE_PROVIDER=s3 is ever used, add that one bucket's exact
+    // hostname, or the CDN_BASE_URL host. `localhost:4000` is the
     // FilesystemStorageProvider serving uploads back from the API itself.
     //
     // The self-hosted deployment runs STORAGE_PROVIDER=filesystem behind a real
@@ -80,7 +82,6 @@ const nextConfig = {
     // product photo. Derived from NEXT_PUBLIC_API_ORIGIN so it tracks the API's
     // PUBLIC_BASE_URL instead of being hardcoded per environment.
     remotePatterns: [
-      { protocol: 'https', hostname: '**.amazonaws.com' },
       { protocol: 'http', hostname: 'localhost', port: '4000', pathname: '/uploads/**' },
       ...apiOriginPattern(),
     ],
