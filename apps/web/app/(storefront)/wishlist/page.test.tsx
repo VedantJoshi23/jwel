@@ -188,4 +188,25 @@ describe('WishlistPage', () => {
     expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
   });
+
+  it('says the wishlist could not load, with no empty message and no share box', async () => {
+    get.mockRejectedValueOnce(new Error('Simulated failure'));
+    const user = renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load your wishlist.");
+    expect(screen.queryByText(/Nothing saved yet/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Try again/ }));
+    expect(await screen.findByRole('link', { name: 'Gold Ring' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the list when the refresh after removing a piece fails', async () => {
+    get.mockResolvedValueOnce({ id: 'w1', shareToken: 'tok-123', items: [item] } as never)
+      .mockRejectedValue(new Error('Simulated failure'));
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: /Remove/ }));
+    expect(await screen.findByText('This may be out of date.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Gold Ring' })).toBeInTheDocument();
+  });
 });
