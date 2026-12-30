@@ -1,13 +1,13 @@
 ---
 id: FEAT-CUSTOMER-RETURNS
 title: 'Jwel / ELYSIAN — Feature: Customer-Initiated Returns'
-version: 0.1.0
+version: 0.2.0
 status: Review
 owner: Architecture
 reviewers:
   - Vedant
 created: 2026-08-08
-updated: 2026-08-08
+updated: 2026-12-30
 milestone: M6
 category: Features
 priority: High
@@ -22,7 +22,8 @@ related_documents:
 related_domains:
   - DOM-RETURNS
 related_decisions: []
-related_features: []
+related_features:
+  - FEAT-ACCOUNT-LOAD-STATES
 tags:
   - feature
   - returns
@@ -54,6 +55,8 @@ This is a storefront feature over an API that was finished before it.
 ## 3. Acceptance Criteria
 
 1. A customer can request a return **per order item**, from order history.
+   While the returns list isn't known, the control is hidden and the page says
+   why (`FEAT-ACCOUNT-LOAD-STATES` criterion 6).
 2. The control appears only on `DELIVERED` orders.
 3. An item that already has a request shows its status instead of a second
    control.
