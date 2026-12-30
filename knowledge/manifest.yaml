@@ -267,8 +267,8 @@ documents:
 - id: FEAT-CLAIMS-GATE
   title: 'Jwel / ELYSIAN — Feature: The Storefront Claims Gate'
   path: knowledge/features/FEAT-CLAIMS-GATE.md
-  status: Review
-  version: 0.2.0
+  status: Frozen
+  version: 1.0.0
   milestone: M6
 - id: FEAT-CUSTOMER-RETURNS
   title: 'Jwel / ELYSIAN — Feature: Customer-Initiated Returns'
@@ -297,8 +297,8 @@ documents:
 - id: FEAT-ORDER-RECONCILIATION
   title: 'Jwel / ELYSIAN — Feature: Order Reconciliation Sweep'
   path: knowledge/features/FEAT-ORDER-RECONCILIATION.md
-  status: Review
-  version: 0.2.0
+  status: Frozen
+  version: 1.0.0
   milestone: M6
 - id: FEAT-ORDER-REFUND-STATE
   title: 'Jwel / ELYSIAN — Feature: Reachable REFUNDED and the Partial-Return Differentiator'

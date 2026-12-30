@@ -1,8 +1,8 @@
 ---
 id: FEAT-CLAIMS-GATE
 title: 'Jwel / ELYSIAN — Feature: The Storefront Claims Gate'
-version: 0.2.0
-status: Review
+version: 1.0.0
+status: Frozen
 owner: Architecture
 reviewers:
   - Vedant
@@ -151,7 +151,7 @@ storefront, in the same way `architecture.spec.ts` is Law 5's for the modules.
       and now backed by an enforced rule.
 - [x] `RUNBOOK` step 0 runs the command; the stale table is gone.
 - [x] `RUNBOOK` step 0b records the Metabase revenue-definition revisit.
-- [ ] Criteria 7 to 10: registry entries, and component tests for the product
+- [x] Criteria 7 to 10: registry entries, and component tests for the product
       page, the product card and the checkout message.
 
 ## 10. State when first written (2026-08-08)
@@ -169,3 +169,7 @@ storefront UI (self-serve returns), and two can only be deleted or signed off.
 it is a list of promises nobody has decided to keep or withdraw. The gate's
 value is that going live now requires someone to make each of those decisions
 explicitly, rather than shipping them by default.
+
+### Revision history
+
+- **1.0.0, 2026-12-30.** Frozen, reviewed by Vedant. Criteria 7 to 10 cover price copy and copy about unpaid orders.

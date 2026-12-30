@@ -1,8 +1,8 @@
 ---
 id: FEAT-ORDER-RECONCILIATION
 title: 'Jwel / ELYSIAN — Feature: Order Reconciliation Sweep'
-version: 0.2.0
-status: Review
+version: 1.0.0
+status: Frozen
 owner: Architecture
 reviewers:
   - Vedant
@@ -199,7 +199,7 @@ against a `SUCCEEDED` payment — the exact state a lost event produces:
 - [x] Every §7 edge case covered by a test (9 added).
 - [x] `DOM-ORDERING` open items updated.
 - [x] `RUNBOOK` — what to do when the alert fires.
-- [ ] Criteria 9 to 11 covered by unit tests, and by an integration test against
+- [x] Criteria 9 to 11 covered by unit tests, and by an integration test against
       a real database that checks the stock is back.
 
 ## 10. Two questions this raised, both since settled
@@ -225,3 +225,7 @@ whole mechanism, not a floor beneath a provider event. Worth reading as a
 general position rather than a one-off: `ADR-0005` makes Razorpay the sole
 payment provider, so every dependency on provider-specific behaviour narrows
 the room to change that later.
+
+### Revision history
+
+- **1.0.0, 2026-12-30.** Frozen, reviewed by Vedant. Criteria 9 to 11 complete the expiry half.
