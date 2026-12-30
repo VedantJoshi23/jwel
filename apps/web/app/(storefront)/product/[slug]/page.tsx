@@ -8,6 +8,7 @@ import { ReviewForm } from '@/components/product/review-form';
 import { MyReviewStatus } from '@/components/product/my-review-status';
 import { QnaSection } from '@/components/product/qna-section';
 import { CertificationBadge } from '@/components/product/certification-badge';
+import { ProductPrice } from '@/components/product/product-price';
 import { AddToCart } from '@/components/product/add-to-cart';
 import { SizeGuide } from '@/components/product/size-guide';
 import { ProductCard } from '@/components/product/product-card';
@@ -18,7 +19,7 @@ import { RecordProductView } from '@/components/recommendations/record-product-v
 import { PincodeCheck } from '@/components/shipping/pincode-check';
 import { getFrequentlyBoughtTogether } from '@/lib/api/recommendations';
 import { RevealSection } from '@/components/motion/reveal';
-import { formatMinorUnits } from '@/lib/money';
+import { priceRange } from '@/lib/price-range';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { brand } from '@/lib/brand';
 
@@ -55,13 +56,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
     getFrequentlyBoughtTogether(product.id).catch(() => []),
   ]);
 
-  const minPrice = Math.min(...product.variants.map((v) => v.basePriceMinorUnits));
-  const maxPrice = Math.max(...product.variants.map((v) => v.basePriceMinorUnits));
-  const compareAt = maxPrice > minPrice ? maxPrice : undefined;
-  const discountPct = compareAt
-    ? Math.round((1 - minPrice / compareAt) * 100)
-    : 0;
-
   const relatedProducts = (related.items ?? []).filter((p) => p.id !== product.id).slice(0, 4);
 
   const jsonLd = {
@@ -77,7 +71,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     offers: {
       '@type': 'AggregateOffer',
       priceCurrency: brand.currency,
-      lowPrice: (minPrice / 100).toFixed(2),
+      lowPrice: (priceRange(product.variants).lowest / 100).toFixed(2),
       availability: 'https://schema.org/InStock',
     },
   };
@@ -153,27 +147,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
               {product.description}
             </p>
 
-            {/* Price — variant selection, quantity, and the actual "Add to bag"
-                control all live inside AddToCart; this is just the marketing
-                price context (MRP/discount) shown once, above it. */}
-            <div className="mt-7">
-              {compareAt && (
-                <p className="mb-1 text-sm text-ink-muted line-through">
-                  MRP {formatMinorUnits(compareAt)}
-                </p>
-              )}
-              <div className="flex items-center gap-3">
-                <span className="font-display text-4xl font-bold text-brand-ink">
-                  {formatMinorUnits(minPrice)}
-                </span>
-                {discountPct > 0 && (
-                  <span className="bg-brand-primary px-3 py-1 text-xs font-bold tracking-wide text-white">
-                    {discountPct}% OFF
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 text-xs text-brand-ink">Extra ₹300 off at checkout</p>
-            </div>
+            <ProductPrice variants={product.variants} />
 
             {/* Add to cart */}
             <div className="mt-6">
@@ -274,7 +248,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
       {/* Renders nothing; records that this product was viewed. */}
       <RecordProductView productId={product.id} />
 
-      <p className="sr-only">Starting from {formatMinorUnits(minPrice)}</p>
     </div>
   );
 }

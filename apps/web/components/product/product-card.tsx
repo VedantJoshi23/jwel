@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { Product } from '@/lib/api/types';
 import { getProductStockImage } from '@/lib/jewellery-images';
+import { priceRange } from '@/lib/price-range';
 import { cn } from '@/lib/utils';
 import { PriceTag } from './price-tag';
 import { RatingStars } from './rating-stars';
@@ -26,7 +27,7 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, isNew, eager }: ProductCardProps) {
-  const minPrice = Math.min(...product.variants.map((v) => v.basePriceMinorUnits));
+  const { lowest: minPrice, varies } = priceRange(product.variants);
   // The variant the card actually shows a price for — matters for the
   // wishlist heart below, which saves one specific variant (DOM-SHOPPING
   // Invariant 7: a wishlist line has no quantity or "any variant" concept).
@@ -34,9 +35,6 @@ export function ProductCard({ product, isNew, eager }: ProductCardProps) {
   // than the one the customer just looked at.
   const cheapestVariant =
     product.variants.find((v) => v.basePriceMinorUnits === minPrice) ?? product.variants[0];
-  // Use the highest variant price as the compare-at (MRP) if variants differ
-  const maxPrice = Math.max(...product.variants.map((v) => v.basePriceMinorUnits));
-  const compareAt = maxPrice > minPrice ? maxPrice : undefined;
 
   return (
     // `overflow-hidden` here is load-bearing, not decorative: `material-card`
@@ -105,7 +103,7 @@ export function ProductCard({ product, isNew, eager }: ProductCardProps) {
         {Number(product.avgRating) > 0 && (
           <RatingStars value={Number(product.avgRating)} count={product.ratingCount} />
         )}
-        <PriceTag amountMinorUnits={minPrice} compareAtMinorUnits={compareAt} className="mt-auto" />
+        <PriceTag amountMinorUnits={minPrice} from={varies} className="mt-auto" />
       </Link>
     </div>
   );

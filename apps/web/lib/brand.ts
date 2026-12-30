@@ -56,10 +56,6 @@ export const brand = {
   locale: 'en-IN',
   currencySymbol: '₹',
 
-  // ── Announcement bar ──────────────────────────────────────────────────────
-  announcement:
-    'SALE LIVE ✦ Up to 60% OFF ✦ Extra ₹300 off at checkout ✦ Free shipping on orders above ₹999',
-
   // ── Navigation ────────────────────────────────────────────────────────────
   nav: [
     { label: 'Shop', href: '/collections/all' },
@@ -104,15 +100,13 @@ export const brand = {
 
   newArrivals: {
     headline: 'New Arrivals',
-    saleBadge: 'SALE LIVE',
-    saleSubtext: 'Up to 66% OFF · Extra ₹300 off at checkout',
     subtext: 'Freshly crafted — ready to adorn',
   },
 
   bestsellers: {
     headline: 'Best Sellers',
     subtext:
-      'The pieces our customers treasure most — handcrafted, tarnish-proof and made to last through every festive season.',
+      'The pieces our customers treasure most — handcrafted and made to last through every festive season.',
   },
 
   // FEAT-DELIVERY-ESTIMATE — shown above the pincode widget on both the home

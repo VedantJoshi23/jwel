@@ -104,7 +104,8 @@ describe('ProductCard', () => {
         ],
       }),
     );
-    expect(screen.getByText('₹1,500')).toBeInTheDocument();
+    expect(screen.getByText('From ₹1,500')).toBeInTheDocument();
+    expect(screen.queryByText(/₹2,500|OFF/)).not.toBeInTheDocument();
   });
 
   it('omits the rating stars when avgRating is 0', async () => {

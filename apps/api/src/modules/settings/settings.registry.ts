@@ -134,16 +134,15 @@ export const SETTINGS = {
     // would silently empty every rail.
     1000,
   ),
-  // The default deliberately drops the "Free shipping on orders above ₹999"
-  // clause the hardcoded copy used to carry — storefront-claims.ts flagged
-  // that promise as unbacked (no shipping-fee rule exists to enforce it).
-  // An admin who wants it back can type it in; that is now operator-entered
+  // The default names only what checkout does today: it charges no delivery fee
+  // (FEAT-CLAIMS-GATE criteria 7 and 9). An admin can type something else; that is operator-entered
   // content, the same category as a banner's title or link, not developer-
   // shipped copy asserting a capability the system does not have.
   'announcement.text': stringSetting(
     'DOM-CONTENT',
-    'The site-wide announcement strip shown above the header on every storefront page.',
-    'SALE LIVE ✦ Up to 60% OFF ✦ Extra ₹300 off at checkout',
+    'The site-wide announcement strip shown above the header on every storefront page. ' +
+      'Only promise what checkout does: a discount named here is not applied by itself.',
+    'Free delivery on all orders',
     200,
   ),
   'announcement.active': booleanSetting(

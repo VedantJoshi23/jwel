@@ -1,7 +1,7 @@
 ---
 id: STD-CICD
 title: 'Jwel / ELYSIAN — Standard: CI/CD'
-version: 1.2.0
+version: 1.2.1
 status: Frozen
 owner: Architecture
 reviewers:
@@ -111,7 +111,8 @@ resolved.
 
 **Rule 2, a change to documents only** (`ADR-0038`). The tests, typecheck and
 lint are skipped when a pull request changes nothing but documents and `main`
-was green where it starts. The document and boundary checks still run.
+was green where it starts. Documents that a test reads count as code; `ADR-0038`
+lists them. The document and boundary checks still run.
 
 ## Enforcement
 

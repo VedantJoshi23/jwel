@@ -36,6 +36,20 @@ describe('ProductRail', () => {
     );
   });
 
+  it('says "From" only when the options differ in price', () => {
+    render(
+      <ProductRail
+        title="Trending now"
+        products={[
+          product({ priceMaxMinorUnits: 400000 }),
+          product({ productId: 'p2', priceMinMinorUnits: 150000, priceMaxMinorUnits: 150000 }),
+        ]}
+      />,
+    );
+    expect(screen.getByText('From ₹2,500')).toBeInTheDocument();
+    expect(screen.getByText('₹1,500')).toBeInTheDocument();
+  });
+
   it('is a list, so a screen reader can say how many there are', () => {
     render(
       <ProductRail

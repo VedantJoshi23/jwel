@@ -269,12 +269,6 @@ export default async function HomePage() {
           <h2 className="font-display text-3xl font-bold tracking-tight">
             {brand.newArrivals.headline}
           </h2>
-          <div className="mt-2 flex items-center justify-center gap-2.5">
-            <span className="bg-brand-primary px-3 py-1 text-xs font-bold tracking-wide text-white">
-              {brand.newArrivals.saleBadge}
-            </span>
-            <span className="text-sm text-ink-secondary">{brand.newArrivals.saleSubtext}</span>
-          </div>
           <p className="mt-2 text-sm text-ink-secondary">{brand.newArrivals.subtext}</p>
         </div>
 

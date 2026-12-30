@@ -16,7 +16,7 @@ export default function ShippingPage() {
         <section>
           <h2 className="font-display text-xl font-bold">Shipping</h2>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink-secondary">
-            <li>Free standard delivery on all orders above ₹999; a flat fee applies below that.</li>
+            <li>Free standard delivery on all orders.</li>
             <li>Orders are dispatched within 24 hours and arrive in 3–6 business days.</li>
             <li>You&rsquo;ll receive a confirmation and status updates on your account once the order ships.</li>
           </ul>

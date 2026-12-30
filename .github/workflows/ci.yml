@@ -488,7 +488,11 @@ jobs:
     # the jobs that would fill main's, so fill them here when the lockfile is new.
     name: Warm main's download cache
     needs: [plan, result]
-    if: github.event_name == 'push' && needs.plan.outputs.code == 'false'
+    # `!cancelled()`, or GitHub skips this job whenever any job further up was
+    # skipped, which is always the case here.
+    if: >-
+      !cancelled() && needs.result.result == 'success'
+      && github.event_name == 'push' && needs.plan.outputs.code == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

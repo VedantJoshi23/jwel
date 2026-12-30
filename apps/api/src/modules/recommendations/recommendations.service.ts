@@ -40,6 +40,7 @@ function toItem(product: ProductSummary, resolveUrl: (ref: string) => string): R
     name: product.name,
     categorySlug: product.category.slug,
     priceMinMinorUnits: prices.length ? Math.min(...prices) : 0,
+    priceMaxMinorUnits: prices.length ? Math.max(...prices) : 0,
     avgRating: Number(product.avgRating),
     ratingCount: product.ratingCount,
     thumbnailRef: product.media[0]?.storageRef ?? null,

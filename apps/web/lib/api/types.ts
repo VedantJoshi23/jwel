@@ -355,6 +355,8 @@ export interface RecommendedProduct {
   name: string;
   categorySlug: string;
   priceMinMinorUnits: number;
+  /** Absent from an API older than this bundle; the two deploy separately. */
+  priceMaxMinorUnits?: number;
   avgRating: number;
   ratingCount: number;
   thumbnailRef: string | null;

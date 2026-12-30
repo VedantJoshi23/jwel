@@ -33,6 +33,17 @@ import { deriveRefundState } from './refund-state';
 // stock was already released, which needs a manual refund.
 const ORDER_PAYMENT_TTL_MS = 30 * 60 * 1000;
 
+/**
+ * `DOM-ORDERING` invariant 11: pending, failed and never started are alike. The
+ * age limit is what protects a shopper who is still trying to pay.
+ */
+const WITHOUT_SUCCESSFUL_PAYMENT = {
+  OR: [
+    { payment: { is: null } },
+    { payment: { is: { status: { in: [PaymentStatus.PENDING, PaymentStatus.FAILED] } } } },
+  ],
+} satisfies Prisma.OrderWhereInput;
+
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   [OrderStatus.PLACED]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
   [OrderStatus.CONFIRMED]: [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
@@ -172,39 +183,22 @@ export class OrdersService implements OnModuleInit {
     const cutoff = new Date(Date.now() - ORDER_PAYMENT_TTL_MS);
 
     const stale = await this.prisma.order.findMany({
-      where: {
-        status: OrderStatus.PLACED,
-        createdAt: { lt: cutoff },
-        // An order with no Payment row at all (initiation failed and
-        // compensation already ran) is not this sweep's business.
-        payment: { is: { status: PaymentStatus.PENDING } },
-      },
+      where: { status: OrderStatus.PLACED, createdAt: { lt: cutoff }, ...WITHOUT_SUCCESSFUL_PAYMENT },
       select: { id: true, items: { select: { variantId: true, quantity: true } } },
     });
 
     let expired = 0;
 
     for (const order of stale) {
-      const { count } = await this.prisma.order.updateMany({
-        where: { id: order.id, status: OrderStatus.PLACED },
-        data: { status: OrderStatus.CANCELLED },
-      });
-
-      if (count === 0) {
-        this.logger.log(`Order ${order.id} was confirmed while expiring; leaving it alone.`);
+      try {
+        if (!(await this.expireOrder(order))) {
+          this.logger.log(`Order ${order.id} was paid or changed while expiring; leaving it alone.`);
+          continue;
+        }
+      } catch (error) {
+        // Rolled back whole, so the next run finds it again.
+        this.logger.error(`Could not expire order ${order.id}; it will be retried.`, error as Error);
         continue;
-      }
-
-      await this.prisma.orderStatusHistory.create({
-        data: {
-          orderId: order.id,
-          status: OrderStatus.CANCELLED,
-          note: 'Payment not completed within the allowed window',
-        },
-      });
-
-      for (const item of order.items) {
-        await this.inventoryService.release(item.variantId, item.quantity);
       }
 
       expired += 1;
@@ -221,6 +215,36 @@ export class OrdersService implements OnModuleInit {
       this.logger.log(`Expiry sweep cancelled ${expired} unpaid order(s).`);
     }
     return expired;
+  }
+
+  /**
+   * One transaction, so that a cancelled order never keeps its stock. The write
+   * repeats the payment condition: the order may have been paid since the sweep
+   * read it. Returns whether the order was cancelled.
+   */
+  private expireOrder(order: {
+    id: string;
+    items: { variantId: string; quantity: number }[];
+  }): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: order.id, status: OrderStatus.PLACED, ...WITHOUT_SUCCESSFUL_PAYMENT },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      if (count === 0) return false;
+
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: order.id,
+          status: OrderStatus.CANCELLED,
+          note: 'Payment not completed within the allowed window',
+        },
+      });
+      for (const item of order.items) {
+        await this.inventoryService.release(item.variantId, item.quantity, tx);
+      }
+      return true;
+    });
   }
 
   /**
@@ -320,18 +344,18 @@ export class OrdersService implements OnModuleInit {
       return sum + variant.basePriceMinorUnits * item.quantity;
     }, 0);
 
-    let discountMinorUnits = 0;
-    let couponId: string | undefined;
-    if (dto.couponCode) {
-      const validation = await this.couponsService.validate(dto.couponCode, subtotalMinorUnits, userId);
-      discountMinorUnits = validation.discountMinorUnits;
-      couponId = validation.coupon.id;
-    }
-
     const shippingMinorUnits = 0; // free shipping, matches GLINT wireframe promo banner
-    const totalMinorUnits = subtotalMinorUnits - discountMinorUnits + shippingMinorUnits;
 
-    const order = await this.prisma.$transaction(async (tx) => {
+    const { order, totalMinorUnits } = await this.prisma.$transaction(async (tx) => {
+      // Checked here rather than before the transaction, so that the check and
+      // the redemption below cannot be separated by another order.
+      const applied = dto.couponCode
+        ? await this.couponsService.validateForRedemption(dto.couponCode, subtotalMinorUnits, userId, tx)
+        : undefined;
+      const discountMinorUnits = applied?.discountMinorUnits ?? 0;
+      const couponId = applied?.coupon.id;
+      const totalMinorUnits = subtotalMinorUnits - discountMinorUnits + shippingMinorUnits;
+
       for (const item of dto.items) {
         await this.inventoryService.reserve(item.variantId, item.quantity, tx);
       }
@@ -371,7 +395,7 @@ export class OrdersService implements OnModuleInit {
         await this.couponsService.redeem(couponId, created.id, userId, tx);
       }
 
-      return created;
+      return { order: created, totalMinorUnits };
     });
 
     try {
@@ -394,13 +418,19 @@ export class OrdersService implements OnModuleInit {
     orderId: string,
     items: { variantId: string; quantity: number }[],
   ): Promise<void> {
-    await Promise.all(items.map((item) => this.inventoryService.release(item.variantId, item.quantity)));
-    await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status: OrderStatus.CANCELLED,
-        statusHistory: { create: { status: OrderStatus.CANCELLED, note: 'Payment initiation failed' } },
-      },
+    // All or nothing: the expiry sweep would release the stock a second time for
+    // an order left at PLACED after its stock had already gone back.
+    await this.prisma.$transaction(async (tx) => {
+      for (const item of items) {
+        await this.inventoryService.release(item.variantId, item.quantity, tx);
+      }
+      await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: OrderStatus.CANCELLED,
+          statusHistory: { create: { status: OrderStatus.CANCELLED, note: 'Payment initiation failed' } },
+        },
+      });
     });
   }
 

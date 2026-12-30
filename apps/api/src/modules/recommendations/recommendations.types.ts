@@ -4,6 +4,8 @@ export interface RecommendationItem {
   name: string;
   categorySlug: string;
   priceMinMinorUnits: number;
+  /** Higher than the minimum when the options differ in price. */
+  priceMaxMinorUnits: number;
   avgRating: number;
   ratingCount: number;
   thumbnailRef: string | null;

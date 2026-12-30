@@ -6,12 +6,18 @@ import CheckoutPage from './page';
 import { useAuthStore } from '@/lib/auth-store';
 import { listAddresses } from '@/lib/api/users';
 import { createOrder } from '@/lib/api/orders';
+import { openRazorpayCheckout, RazorpayCheckoutError } from '@/lib/razorpay-checkout';
 import type { Address } from '@/lib/api/types';
 
 vi.mock('@/lib/api/users', () => ({ listAddresses: vi.fn() }));
 vi.mock('@/lib/api/orders', () => ({ createOrder: vi.fn(), getOrders: vi.fn() }));
 vi.mock('@/lib/api/coupons', () => ({ validateCoupon: vi.fn() }));
 vi.mock('@/lib/api/payments', () => ({ verifyPayment: vi.fn() }));
+vi.mock('@/lib/razorpay-checkout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/razorpay-checkout')>()),
+  loadRazorpayCheckout: vi.fn(),
+  openRazorpayCheckout: vi.fn(),
+}));
 
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -241,6 +247,24 @@ describe('CheckoutPage — new address validation', () => {
     expect(pincode).toHaveAttribute('maxlength', '6');
     expect(pincode).toHaveAttribute('autocomplete', 'postal-code');
     expect(screen.getByLabelText('Address')).toHaveAttribute('autocomplete', 'address-line1');
+  });
+
+  it('says what happens to an order whose payment was not completed', async () => {
+    createOrderMock.mockResolvedValue({
+      orderId: 'order-1',
+      totalMinorUnits: 250000,
+      checkout: { simulated: false },
+    } as never);
+    vi.mocked(openRazorpayCheckout).mockRejectedValue(new RazorpayCheckoutError('Payment was cancelled.'));
+    listAddressesMock.mockResolvedValue([makeAddress({ isDefault: true })]);
+    const user = renderPage();
+    await screen.findByRole('radio', { name: /221B Baker Street/ });
+    await user.click(placeOrderButton());
+
+    const message = await screen.findByText(/^Payment was cancelled\./);
+    expect(message).toHaveTextContent('Your order is not paid and will be cancelled');
+    expect(message).not.toHaveTextContent('orders page');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('does not validate the blank manual form when a saved address is chosen', async () => {

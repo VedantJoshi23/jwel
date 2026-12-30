@@ -1,13 +1,13 @@
 ---
 id: FEAT-ORDER-RECONCILIATION
 title: 'Jwel / ELYSIAN — Feature: Order Reconciliation Sweep'
-version: 0.1.0
-status: Review
+version: 1.0.0
+status: Frozen
 owner: Architecture
 reviewers:
   - Vedant
 created: 2026-08-08
-updated: 2026-08-08
+updated: 2026-12-30
 milestone: M6
 category: Features
 priority: Critical
@@ -85,6 +85,13 @@ No new cross-context dependency and no new event.
    either path.
 8. Both halves increment a metric, so the rates are observable without reading
    logs.
+9. The expiry sweep covers **every** order invariant 11 names: `PLACED`, past
+   the window, and without a successful payment. A pending payment, a failed
+   one and no payment row at all are treated alike.
+10. The write that cancels an order repeats the payment condition, so an order
+    whose payment succeeded after the sweep read it is not cancelled.
+11. Cancelling the order, recording why and releasing its stock commit
+    together, or not at all. One order that fails does not stop the rest.
 
 ### 3.1 Why only one half alerts
 
@@ -142,13 +149,19 @@ stored derivation of it.
    An alert that fires on the healthy path is not an alert.
 4. **Several stuck orders in one run.** One alert naming the count, not one per
    order.
-5. **An order with no payment row.** Not this sweep's business — it is
-   invariant 11's, and only if it is also past the window.
+5. **An order with no payment row.** Not the confirmation sweep's business. It
+   is the expiry sweep's, and only once it is past the window.
 6. **A payment that succeeded seconds ago.** Confirmed immediately; there is no
    age cutoff on this half. Invariant 11's window exists to avoid cancelling a
    checkout still in progress. There is no equivalent risk in confirming an
    order that is already paid, and waiting would only delay the customer's
    email.
+7. **A payment that failed inside the window.** The order is left alone until
+   the window ends, because the shopper may try again on the same checkout and
+   succeed.
+8. **A first run that finds many old orders.** Each is cancelled as usual. The
+   number is counted, read only, before a release that widens what the sweep
+   selects, so the operator knows what to expect.
 
 ## 8. Non-Functional Considerations
 
@@ -186,6 +199,8 @@ against a `SUCCEEDED` payment — the exact state a lost event produces:
 - [x] Every §7 edge case covered by a test (9 added).
 - [x] `DOM-ORDERING` open items updated.
 - [x] `RUNBOOK` — what to do when the alert fires.
+- [x] Criteria 9 to 11 covered by unit tests, and by an integration test against
+      a real database that checks the stock is back.
 
 ## 10. Two questions this raised, both since settled
 
@@ -210,3 +225,7 @@ whole mechanism, not a floor beneath a provider event. Worth reading as a
 general position rather than a one-off: `ADR-0005` makes Razorpay the sole
 payment provider, so every dependency on provider-specific behaviour narrows
 the room to change that later.
+
+### Revision history
+
+- **1.0.0, 2026-12-30.** Frozen, reviewed by Vedant. Criteria 9 to 11 complete the expiry half.

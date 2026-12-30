@@ -10,12 +10,16 @@ set -euo pipefail
 decide() { echo "tree=$tree"; echo "code=$1"; echo "reason=$2"; exit 0; }
 tree=$(git rev-parse 'HEAD^{tree}')
 
-# Documents: nothing outside this list may be skipped. No test, build or image
-# reads these paths. The workflow, compose files and nginx are not documents.
+# Documents: nothing outside this list may be skipped, because no test, build or
+# image reads these paths. The workflow, compose files and nginx are not
+# documents. Nor are knowledge/architecture and knowledge/domains: the backend's
+# architecture.spec.ts compares them with the code. A test that starts reading
+# another document has to be named here too.
 only_documents() {
   local files
   files=$(git diff --name-only --no-renames "$1" HEAD) || return 1
   [ -n "$files" ] || return 1
+  if grep -qE '^knowledge/(architecture|domains)/' <<<"$files"; then return 1; fi
   ! grep -qvE '^(knowledge/.+|docs/.+\.md|deploy/[^/]+\.md|[^/]+\.md)$' <<<"$files"
 }
 

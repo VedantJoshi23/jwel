@@ -1,7 +1,7 @@
 ---
 id: ADR-0038
 title: Run Each CI Check Once per Change
-version: 0.1.0
+version: 0.1.1
 status: Accepted
 owner: Architecture
 reviewers:
@@ -55,7 +55,10 @@ the unit tests first. A change to documents alone ran every test.
    everything.
 2. **A pull request that changes only documents skips the code checks**, if
    `main` was green where it starts. Documents are `knowledge/`, and Markdown in
-   `docs/`, `deploy/` and the root. `STD-CICD` 1.2.0 records this as an
+   `docs/`, `deploy/` and the root. `knowledge/architecture/` and
+   `knowledge/domains/` are **not** among them: a backend test compares them
+   with the code (`ADR-0034`). *Corrected 2026-12-30; the first version left
+   this out.* `STD-CICD` 1.2.0 records this as an
    exception to its rule 2.
 3. **The document and boundary checks run every time.** This keeps `ADR-0034`
    decision 9. The Oriveda validator joins them and blocks on errors, which

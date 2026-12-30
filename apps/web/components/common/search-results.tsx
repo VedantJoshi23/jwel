@@ -99,8 +99,8 @@ function SearchHitCard({ hit }: { hit: SearchHit }) {
       <p className="mt-2 text-sm font-medium">{hit.name}</p>
       <p className="text-xs text-ink-muted">{hit.categoryName}</p>
       <p className="mt-0.5 text-sm">
+        {hasRange && 'From '}
         {formatMinorUnits(hit.priceMinMinorUnits)}
-        {hasRange && <span className="text-ink-muted"> – {formatMinorUnits(hit.priceMaxMinorUnits)}</span>}
       </p>
       {/* Text, not colour alone — STD-ACCESSIBILITY rule 6. */}
       {!hit.inStock && <p className="mt-0.5 text-xs text-feedback-warning">Out of stock</p>}
