@@ -54,6 +54,32 @@ describe('CouponsService', () => {
     service = new CouponsService(prisma as unknown as PrismaService, auditLog as unknown as AuditLogService);
   });
 
+  describe('validateForRedemption', () => {
+    it('locks the coupon, then does every check through the transaction', async () => {
+      const calls: string[] = [];
+      const note = (name: string, value: unknown) => jest.fn(async () => (calls.push(name), value));
+      const tx = {
+        $queryRaw: note('lock', []),
+        coupon: { findUnique: note('coupon', buildCoupon({ discountType: DiscountType.FIRST_ORDER })) },
+        couponRedemption: { count: note('redemptions', 0) },
+        order: { count: note('orders', 0) },
+      };
+
+      const result = await service.validateForRedemption(
+        'SAVE10',
+        10000,
+        'user-1',
+        tx as unknown as Prisma.TransactionClient,
+      );
+
+      expect(result.discountMinorUnits).toBe(1000);
+      expect(calls).toEqual(['lock', 'coupon', 'redemptions', 'redemptions', 'orders']);
+      expect(prisma.coupon.findUnique).not.toHaveBeenCalled();
+      expect(prisma.couponRedemption.count).not.toHaveBeenCalled();
+      expect(prisma.order.count).not.toHaveBeenCalled();
+    });
+  });
+
   describe('validate', () => {
     it('throws NotFoundException when the coupon code does not exist', async () => {
       prisma.coupon.findUnique.mockResolvedValue(null);

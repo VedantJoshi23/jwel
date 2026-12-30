@@ -42,7 +42,7 @@ function fakeVariant(id: string, basePriceMinorUnits: number, overrides: Partial
 describe('OrdersService', () => {
   let prisma: MockPrisma;
   let inventory: { commit: jest.Mock; release: jest.Mock; reserve: jest.Mock };
-  let coupons: { validate: jest.Mock; redeem: jest.Mock };
+  let coupons: { validateForRedemption: jest.Mock; redeem: jest.Mock };
   let payments: { initiateForOrder: jest.Mock };
   let eventBus: { emit: jest.Mock; on: jest.Mock };
   let auditLog: { record: jest.Mock };
@@ -66,7 +66,7 @@ describe('OrdersService', () => {
       $transaction: jest.fn((arg) => (typeof arg === 'function' ? arg(tx) : Promise.all(arg))),
     };
     inventory = { commit: jest.fn(), release: jest.fn(), reserve: jest.fn() };
-    coupons = { validate: jest.fn(), redeem: jest.fn() };
+    coupons = { validateForRedemption: jest.fn(), redeem: jest.fn() };
     payments = { initiateForOrder: jest.fn() };
     eventBus = { emit: jest.fn(), on: jest.fn() };
     auditLog = { record: jest.fn() };
@@ -383,7 +383,7 @@ describe('OrdersService', () => {
 
     it('applies a coupon discount to the total and redeems it inside the same transaction', async () => {
       prisma.productVariant.findMany.mockResolvedValue([fakeVariant('v1', 10000)]);
-      coupons.validate.mockResolvedValue({ discountMinorUnits: 1000, coupon: { id: 'coupon-1' } });
+      coupons.validateForRedemption.mockResolvedValue({ discountMinorUnits: 1000, coupon: { id: 'coupon-1' } });
       tx.order.create.mockResolvedValue({ id: 'o1', items: [] });
       payments.initiateForOrder.mockResolvedValue({ checkout: { keyId: 'rzp_test_key', orderId: 'order_rzp1', simulated: false } });
 
@@ -394,7 +394,26 @@ describe('OrdersService', () => {
       } as any);
 
       expect(tx.order.create.mock.calls[0][0].data.totalMinorUnits).toBe(9000);
+      expect(coupons.validateForRedemption).toHaveBeenCalledWith('SAVE10', 10000, 'u1', tx);
       expect(coupons.redeem).toHaveBeenCalledWith('coupon-1', 'o1', 'u1', tx);
+      expect(payments.initiateForOrder).toHaveBeenCalledWith('o1', 9000, PaymentProvider.RAZORPAY);
+    });
+
+    it('checks the coupon before it reserves stock or creates the order', async () => {
+      prisma.productVariant.findMany.mockResolvedValue([fakeVariant('v1', 10000)]);
+      coupons.validateForRedemption.mockRejectedValue(new BadRequestException('limit'));
+
+      await expect(
+        service.create('u1', {
+          items: [{ variantId: 'v1', quantity: 1 }],
+          shippingAddress: {},
+          couponCode: 'SAVE10',
+        } as any),
+      ).rejects.toThrow('limit');
+
+      expect(inventory.reserve).not.toHaveBeenCalled();
+      expect(tx.order.create).not.toHaveBeenCalled();
+      expect(payments.initiateForOrder).not.toHaveBeenCalled();
     });
 
     it('initiates payment and returns the client-safe checkout handle', async () => {

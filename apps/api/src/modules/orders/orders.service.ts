@@ -320,18 +320,18 @@ export class OrdersService implements OnModuleInit {
       return sum + variant.basePriceMinorUnits * item.quantity;
     }, 0);
 
-    let discountMinorUnits = 0;
-    let couponId: string | undefined;
-    if (dto.couponCode) {
-      const validation = await this.couponsService.validate(dto.couponCode, subtotalMinorUnits, userId);
-      discountMinorUnits = validation.discountMinorUnits;
-      couponId = validation.coupon.id;
-    }
-
     const shippingMinorUnits = 0; // free shipping, matches GLINT wireframe promo banner
-    const totalMinorUnits = subtotalMinorUnits - discountMinorUnits + shippingMinorUnits;
 
-    const order = await this.prisma.$transaction(async (tx) => {
+    const { order, totalMinorUnits } = await this.prisma.$transaction(async (tx) => {
+      // Checked here rather than before the transaction, so that the check and
+      // the redemption below cannot be separated by another order.
+      const applied = dto.couponCode
+        ? await this.couponsService.validateForRedemption(dto.couponCode, subtotalMinorUnits, userId, tx)
+        : undefined;
+      const discountMinorUnits = applied?.discountMinorUnits ?? 0;
+      const couponId = applied?.coupon.id;
+      const totalMinorUnits = subtotalMinorUnits - discountMinorUnits + shippingMinorUnits;
+
       for (const item of dto.items) {
         await this.inventoryService.reserve(item.variantId, item.quantity, tx);
       }
@@ -371,7 +371,7 @@ export class OrdersService implements OnModuleInit {
         await this.couponsService.redeem(couponId, created.id, userId, tx);
       }
 
-      return created;
+      return { order: created, totalMinorUnits };
     });
 
     try {

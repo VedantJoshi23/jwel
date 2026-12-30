@@ -19,12 +19,32 @@ export class CouponsService {
     private readonly auditLog: AuditLogService,
   ) {}
 
+  /**
+   * `validate`, for the caller that is about to redeem. Takes the coupon's row
+   * lock first, so orders using the same coupon take turns: the counts below
+   * then include every redemption committed before this one (`DOM-PRICING` §8
+   * Edge Case 1). The lock lasts as long as the transaction, so `redeem` must
+   * run in the same one. Call this before creating the order, or a FIRST_ORDER
+   * coupon would count the order it is being applied to.
+   */
+  async validateForRedemption(
+    code: string,
+    subtotalMinorUnits: number,
+    userId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<CouponValidationResult> {
+    await tx.$queryRaw`SELECT id FROM coupons WHERE code = ${code} FOR UPDATE`;
+    return this.validate(code, subtotalMinorUnits, userId, tx);
+  }
+
+  /** Answers "would this coupon apply?" and reserves nothing. */
   async validate(
     code: string,
     subtotalMinorUnits: number,
     userId: string,
+    client: Client = this.prisma,
   ): Promise<CouponValidationResult> {
-    const coupon = await this.prisma.coupon.findUnique({ where: { code } });
+    const coupon = await client.coupon.findUnique({ where: { code } });
     const now = new Date();
 
     if (!coupon || coupon.deletedAt || !coupon.isActive) {
@@ -38,8 +58,8 @@ export class CouponsService {
     }
 
     const [globalRedemptions, userRedemptions] = await Promise.all([
-      this.prisma.couponRedemption.count({ where: { couponId: coupon.id } }),
-      this.prisma.couponRedemption.count({ where: { couponId: coupon.id, userId } }),
+      client.couponRedemption.count({ where: { couponId: coupon.id } }),
+      client.couponRedemption.count({ where: { couponId: coupon.id, userId } }),
     ]);
     if (coupon.maxRedemptions && globalRedemptions >= coupon.maxRedemptions) {
       throw new BadRequestException('This coupon has reached its redemption limit');
@@ -49,7 +69,7 @@ export class CouponsService {
     }
 
     if (coupon.discountType === DiscountType.FIRST_ORDER) {
-      const priorOrders = await this.prisma.order.count({ where: { userId } });
+      const priorOrders = await client.order.count({ where: { userId } });
       if (priorOrders > 0) {
         throw new BadRequestException('This coupon is only valid on a first order');
       }
