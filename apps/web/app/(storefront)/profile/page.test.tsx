@@ -302,7 +302,7 @@ describe('ProfilePage — returns', () => {
       await user.click(await screen.findByRole('button', { name: 'Request a return' }));
       await user.click(screen.getByRole('button', { name: 'Request return' }));
 
-      expect(await screen.findByText('Return requested')).toBeInTheDocument();
+      expect(await screen.findByText('Return requested')).toHaveFocus();
       expect(await screen.findByText('Your returns may be out of date.')).toBeInTheDocument();
       expect(screen.getByText('Return requested')).toBeInTheDocument();
       await openTab(user, 'Returns');
