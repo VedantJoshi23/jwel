@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RequestReturnForm } from './request-return-form';
 import { createReturn } from '@/lib/api/returns';
 import { ApiError } from '@/lib/api/client';
@@ -106,5 +107,63 @@ describe('RequestReturnForm', () => {
     // "Not now" closes the form before anything is submitted — it is not a
     // cancellation, and there is nothing yet to cancel.
     expect(labels).toContain('not now');
+  });
+
+  describe('from the keyboard (STD-ACCESSIBILITY rule 3)', () => {
+    async function openByKeyboard() {
+      const user = userEvent.setup();
+      const onRequested = vi.fn();
+      render(<RequestReturnForm token="t" item={item} onRequested={onRequested} />);
+      await user.tab();
+      await user.keyboard('{Enter}');
+      return { user, onRequested };
+    }
+    const control = () => screen.getByRole('button', { name: 'Request a return' });
+
+    it('opens a named dialog, on its first question', async () => {
+      await openByKeyboard();
+      const dialog = screen.getByRole('dialog', { name: 'Request a return' });
+      expect(dialog).toHaveAccessibleDescription('Diamond Halo Ring');
+      expect(screen.getByLabelText(/Why are you returning/)).toHaveFocus();
+    });
+
+    it.each(['Not now', 'Close this form', 'Escape'])('returns focus to the control after %s', async (way) => {
+      const { user } = await openByKeyboard();
+      if (way === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(screen.getByRole('button', { name: way }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(control()).toHaveFocus());
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('keeps focus, stays open and sends once while the request is on its way', async () => {
+      let refuse!: (error: Error) => void;
+      create.mockReturnValue(new Promise((_, no) => (refuse = no)));
+      const { user } = await openByKeyboard();
+      const send = screen.getByRole('button', { name: 'Request return' });
+      send.focus();
+      await user.keyboard('{Enter}');
+      expect(send).toHaveAttribute('aria-disabled', 'true');
+      await user.keyboard('{Enter}');
+      await user.keyboard('{Escape}');
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(send).toHaveFocus();
+
+      await act(async () => refuse(new ApiError('Nope', 400)));
+      expect(screen.getByRole('alert')).toHaveTextContent('Nope');
+      expect(send).toHaveFocus();
+      expect(send).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('does not show an old refusal when opened again', async () => {
+      create.mockRejectedValue(new ApiError('Nope', 400));
+      const { user } = await openByKeyboard();
+      await user.click(screen.getByRole('button', { name: 'Request return' }));
+      await screen.findByRole('alert');
+      await user.keyboard('{Escape}');
+      await user.click(control());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 });

@@ -1,7 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogCloseIcon,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api/client';
 import { createReturn } from '@/lib/api/returns';
@@ -23,6 +32,10 @@ const REASONS: Array<{ value: ReturnReason; label: string }> = [
  * and exceptions are handled out of band. The domain spec calls a cancel button
  * "the natural thing for a frontend developer to add", which is exactly why
  * this comment and the test guarding it both exist.
+ *
+ * A dialog, like the bag drawer (`ADR-0028`): the control stays on the
+ * page, so focus has somewhere to return to. Once a request is accepted the
+ * control is replaced, and the page moves focus to what replaced it.
  */
 export function RequestReturnForm({
   token,
@@ -39,9 +52,19 @@ export function RequestReturnForm({
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const reasonField = useRef<HTMLSelectElement>(null);
+
+  function handleOpenChange(next: boolean) {
+    // Stays open while the request is on its way: closing would not stop it,
+    // and a refusal would then have nowhere to be read.
+    if (submitting) return;
+    setError('');
+    setOpen(next);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setError('');
     try {
@@ -58,64 +81,91 @@ export function RequestReturnForm({
     }
   }
 
-  if (!open) {
-    return (
-      <Button variant="secondary" size="s" onClick={() => setOpen(true)}>
-        Request a return
-      </Button>
-    );
-  }
+  // `aria-disabled`, not `disabled`: a disabled button drops keyboard focus.
+  const waiting = {
+    'aria-disabled': submitting || undefined,
+    className: submitting ? 'opacity-50' : undefined,
+  };
 
   return (
-    <form onSubmit={handleSubmit} className="mt-2 space-y-3 border border-border p-3">
-      <div>
-        <label className="text-sm font-medium" htmlFor={`reason-${item.id}`}>
-          Why are you returning this?
-        </label>
-        <select
-          id={`reason-${item.id}`}
-          value={reason}
-          onChange={(e) => setReason(e.target.value as ReturnReason)}
-          className="mt-1 h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm"
-        >
-          {REASONS.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className="text-sm font-medium" htmlFor={`notes-${item.id}`}>
-          Anything else we should know? (optional)
-        </label>
-        <Input
-          id={`notes-${item.id}`}
-          className="mt-1"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </div>
-
-      {error && (
-        <p role="alert" className="text-sm text-feedback-error">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-2">
-        <Button type="submit" size="s" loading={submitting}>
-          Request return
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button variant="secondary" size="s">
+          Request a return
         </Button>
-        {/*
-          Closes this form. It does not cancel anything — no request exists
-          yet, and once one does it cannot be withdrawn (Invariant 6).
-        */}
-        <Button type="button" variant="ghost" size="s" onClick={() => setOpen(false)}>
-          Not now
-        </Button>
-      </div>
-    </form>
+      </DialogTrigger>
+      <DialogContent
+        className="left-1/2 top-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-m p-5 motion-safe:animate-[fade-in_180ms_ease-out]"
+        onOpenAutoFocus={(event) => {
+          // The first question, not the close button that comes before it.
+          event.preventDefault();
+          reasonField.current?.focus();
+        }}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <DialogTitle>Request a return</DialogTitle>
+            <DialogDescription className="mt-1 text-sm text-ink-secondary">
+              {item.productNameSnapshot}
+            </DialogDescription>
+          </div>
+          <DialogCloseIcon label="Close this form" aria-disabled={submitting || undefined} />
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <div>
+            <label className="text-sm font-medium" htmlFor={`reason-${item.id}`}>
+              Why are you returning this?
+            </label>
+            <select
+              ref={reasonField}
+              id={`reason-${item.id}`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value as ReturnReason)}
+              className="mt-1 h-11 w-full rounded-sm border border-border bg-surface px-3 text-sm"
+            >
+              {REASONS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium" htmlFor={`notes-${item.id}`}>
+              Anything else we should know? (optional)
+            </label>
+            <Input
+              id={`notes-${item.id}`}
+              className="mt-1"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+
+          {error && (
+            <p role="alert" className="text-sm text-feedback-error">
+              {error}
+            </p>
+          )}
+
+          <div className="flex gap-2">
+            <Button type="submit" size="s" aria-busy={submitting || undefined} {...waiting}>
+              Request return
+            </Button>
+            {/*
+              Closes this form. It does not cancel anything — no request exists
+              yet, and once one does it cannot be withdrawn (Invariant 6).
+            */}
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" size="s" {...waiting}>
+                Not now
+              </Button>
+            </DialogClose>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

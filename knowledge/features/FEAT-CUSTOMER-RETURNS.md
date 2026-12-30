@@ -1,7 +1,7 @@
 ---
 id: FEAT-CUSTOMER-RETURNS
 title: 'Jwel / ELYSIAN — Feature: Customer-Initiated Returns'
-version: 0.2.0
+version: 0.3.0
 status: Review
 owner: Architecture
 reviewers:
@@ -64,6 +64,11 @@ This is a storefront feature over an API that was finished before it.
 5. A refusal shows **the API's own message**, not a generic one.
 6. **No cancel control, anywhere.**
 7. A rejected request points out of band and offers no re-request.
+8. The form opens in a dialog named after the control, with the item's name.
+   Focus starts on the first question, returns to the control when the form is
+   closed, and moves to the item's status once a request is accepted
+   (`STD-ACCESSIBILITY` rule 3). The dialog can't be closed while a request is
+   being sent, so that a refusal is always read.
 
 ### On criteria 6 and 7
 

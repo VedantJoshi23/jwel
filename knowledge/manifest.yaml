@@ -274,7 +274,7 @@ documents:
   title: 'Jwel / ELYSIAN — Feature: Customer-Initiated Returns'
   path: knowledge/features/FEAT-CUSTOMER-RETURNS.md
   status: Review
-  version: 0.2.0
+  version: 0.3.0
   milestone: M6
 - id: FEAT-DELIVERY-ESTIMATE
   title: 'Jwel — Feature: Interim Pincode Deliverability Estimate'

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
@@ -109,9 +110,11 @@ function OrdersTab({ token }: { token: string }) {
   // refresh fails. `setState`, because `setQueryData` would also clear a failed
   // refresh and call an old list fresh. If no list is held any more (signed
   // out meanwhile), one entry must not pass for the whole list.
+  const [justRequested, setJustRequested] = useState<string | null>(null);
   function showRequested(created: CustomerReturn) {
     const cached = queryClient.getQueryCache().find<CustomerReturn[]>({ queryKey: returnsKey, exact: true });
     if (!cached?.state.data) return;
+    setJustRequested(created.orderItem.id);
     cached.setState({ data: [created, ...cached.state.data.filter((r) => r.id !== created.id)] });
     void returns.refetch();
   }
@@ -158,9 +161,7 @@ function OrdersTab({ token }: { token: string }) {
                             {item.quantity > 1 && <span className="text-ink-muted"> ×{item.quantity}</span>}
                           </span>
                           {existing ? (
-                            <span className="text-xs text-ink-muted">
-                              Return {existing.status.toLowerCase().replace(/_/g, ' ')}
-                            </span>
+                            <ReturnState status={existing.status} takesFocus={justRequested === item.id} />
                           ) : (
                             <ReturnControl
                               phase={returnsLoad.phase}
@@ -180,6 +181,23 @@ function OrdersTab({ token }: { token: string }) {
         </ul>
       )}
     </ListRegion>
+  );
+}
+
+/**
+ * Takes the place of the control. When that happens because a request was just
+ * accepted, focus moves here, or it would be lost with the control
+ * (`STD-ACCESSIBILITY` rule 3).
+ */
+function ReturnState({ status, takesFocus }: { status: ReturnStatus; takesFocus: boolean }) {
+  const text = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (takesFocus) text.current?.focus();
+  }, [takesFocus]);
+  return (
+    <span ref={text} tabIndex={-1} className="text-xs text-ink-muted">
+      Return {status.toLowerCase().replace(/_/g, ' ')}
+    </span>
   );
 }
 

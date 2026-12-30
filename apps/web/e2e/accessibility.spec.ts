@@ -319,3 +319,63 @@ test.describe('Accessibility — account lists that could not load', () => {
     });
   }
 });
+
+/**
+ * `FEAT-CUSTOMER-RETURNS` criterion 8. Stubbed for the same reason as above:
+ * only a delivered order offers a return.
+ */
+test('Accessibility — the return form, from the keyboard', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    localStorage.setItem(
+      'jwel-auth',
+      JSON.stringify({
+        state: { token: 'stub', user: { id: 'c', email: 'customer@example.com', name: 'Customer', role: 'CUSTOMER' } },
+        version: 0,
+      }),
+    );
+  });
+  const orderItem = {
+    id: 'oi-1', orderId: 'order-1', variantId: 'v-1', productNameSnapshot: 'Diamond Halo Ring',
+    quantity: 1, unitPriceMinorUnits: 250000,
+  };
+  const order = {
+    id: 'order-1', status: 'DELIVERED', subtotalMinorUnits: 250000, discountMinorUnits: 0, shippingMinorUnits: 0,
+    totalMinorUnits: 250000, createdAt: '2026-08-01T00:00:00Z', items: [orderItem],
+  };
+  const accepted = {
+    id: 'r-1', reason: 'DAMAGED', notes: null, status: 'REQUESTED', refundAmountMinorUnits: null,
+    createdAt: '2026-08-02T00:00:00Z', orderItem,
+  };
+  let requested = false;
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const isPost = route.request().method() === 'POST';
+    if (path.endsWith('/returns') && isPost) requested = true;
+    const body = path.endsWith('/returns')
+      ? isPost ? accepted : requested ? [accepted] : []
+      : path.endsWith('/orders') ? { items: [order], page: 1, pageSize: 10, total: 1 } : [];
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+      body: JSON.stringify(body),
+    });
+  });
+  await page.goto('/profile', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('tab', { name: 'Orders' }).click();
+
+  const control = page.getByRole('button', { name: 'Request a return' });
+  await control.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel(/Why are you returning/)).toBeFocused();
+  await expectNoViolations(page);
+
+  await page.keyboard.press('Escape');
+  await expect(control).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Request return' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Return requested')).toBeFocused();
+  await expectNoViolations(page);
+});
