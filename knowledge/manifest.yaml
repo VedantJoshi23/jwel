@@ -442,7 +442,7 @@ documents:
   title: 'Jwel / ELYSIAN — Standard: CI/CD'
   path: knowledge/standards/STD-CICD.md
   status: Frozen
-  version: 1.2.0
+  version: 1.2.1
   milestone: M4
 - id: STD-CODE
   title: 'Jwel / ELYSIAN — Standard: Code'
@@ -713,5 +713,5 @@ decisions:
   title: Run Each CI Check Once per Change
   path: knowledge/decisions/ADR-0038-run-each-check-once-per-change.md
   status: Accepted
-  version: 0.1.0
+  version: 0.1.1
   milestone: M8
