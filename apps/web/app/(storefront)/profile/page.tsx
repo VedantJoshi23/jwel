@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListRegion, LoadNotice } from '@/components/common/list-load';
 import { accountQueryKey } from '@/lib/account-query-key';
+import { useAuthStore } from '@/lib/auth-store';
 import { useAuth } from '@/hooks/use-auth';
 import { useListLoad, type ListLoad } from '@/hooks/use-list-load';
 import { listAddresses, addAddress } from '@/lib/api/users';
@@ -280,10 +281,14 @@ const PROFILE_ADDRESS_FIELDS = [
 
 function AddressesTab({ token }: { token: string }) {
   const { user } = useAuth();
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: accountQueryKey(user?.id, 'addresses'),
+  const queryClient = useQueryClient();
+  const addressesKey = accountQueryKey(user?.id, 'addresses');
+  const query = useQuery({
+    queryKey: addressesKey,
     queryFn: () => listAddresses(token),
   });
+  const load = useListLoad(query, user?.id);
+  const { data, refetch } = query;
   // Same schema as checkout, because a saved address is copied into an order
   // there. The API used to accept any 4–10 characters here and a stricter rule
   // at checkout, so an address could be saved and then refused at payment.
@@ -295,6 +300,9 @@ function AddressesTab({ token }: { token: string }) {
   } = useForm<AddressFormValues>({ resolver: zodResolver(addressSchema), defaultValues: emptyAddress });
 
   async function onValid(values: AddressFormValues) {
+    // Someone else may have signed in by the time the server answers. What
+    // happened to this person's address is not for them to read.
+    const stillSignedIn = () => useAuthStore.getState().user?.id === user?.id;
     try {
       await addAddress(token, {
         line1: values.line1,
@@ -306,33 +314,43 @@ function AddressesTab({ token }: { token: string }) {
         isDefault: false,
         label: null,
       });
+      if (!stillSignedIn()) return;
+      // Confirmed as soon as the server accepts it, without waiting for the
+      // list: a refresh that fails afterwards must not hide a save that worked.
+      // The list says for itself when it may be out of date.
       reset(emptyAddress);
-      await refetch();
       toast.success('Address saved');
+      // A request sent before the save would answer without the new address,
+      // and `refetch` alone would settle for it while no list is held yet.
+      await queryClient.cancelQueries({ queryKey: addressesKey, exact: true });
+      void refetch();
     } catch (err) {
+      if (!stillSignedIn()) return;
       // Previously had no catch at all — a failed save left the form as-is
       // with no error shown, which reads exactly like a successful save that
-      // silently didn't persist. `await refetch()` above is deliberate too:
-      // the toast now fires only once the list has actually reloaded, not
-      // just once the POST resolved, so "saved" only says so once it's
-      // visible in the list right below it.
+      // silently didn't persist.
       toast.error(err instanceof ApiError ? err.message : 'Could not save this address. Please try again.');
     }
   }
 
   return (
     <div className="space-y-6">
-      {isLoading ? (
-        <p className="text-ink-secondary">Loading addresses…</p>
-      ) : (
-        <ul className="space-y-3">
-          {data?.map((address) => (
-            <li key={address.id} className="material-card rounded-m border border-border p-4 text-sm">
-              {address.line1}, {address.city}, {address.state} {address.pincode}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ListRegion name="saved addresses">
+        <LoadNotice load={load} name="saved addresses" />
+        {load.phase === 'loading' && <p className="text-ink-secondary">Loading addresses…</p>}
+        {data?.length === 0 && (
+          <p className="text-ink-secondary">You have no saved addresses yet.</p>
+        )}
+        {data && data.length > 0 && (
+          <ul className="space-y-3">
+            {data.map((address) => (
+              <li key={address.id} className="material-card rounded-m border border-border p-4 text-sm">
+                {address.line1}, {address.city}, {address.state} {address.pincode}
+              </li>
+            ))}
+          </ul>
+        )}
+      </ListRegion>
 
       {/* Visible labels: these fields used to have placeholders only, which
           disappear as soon as someone starts typing (STD-ACCESSIBILITY). */}

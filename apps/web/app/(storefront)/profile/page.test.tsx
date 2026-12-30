@@ -372,6 +372,63 @@ describe('ProfilePage — returns', () => {
       expect(await screen.findByText(/221B Baker Street/)).toBeInTheDocument();
     });
 
+    it('says when there are none, but only once the server has said so', async () => {
+      const user = renderPage();
+      await openTab(user, 'Addresses');
+      expect(await screen.findByText('You have no saved addresses yet.')).toBeInTheDocument();
+    });
+
+    it('still saves an address when the list could not load, and confirms it at once', async () => {
+      vi.mocked(listAddresses).mockRejectedValue(new ApiError('Simulated failure', 500));
+      addAddressMock.mockResolvedValue({} as never);
+      const user = renderPage();
+      await openTab(user, 'Addresses');
+      expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load your saved addresses.");
+      expect(screen.queryByText(/no saved addresses/)).toBeNull();
+
+      vi.mocked(listAddresses).mockReturnValue(new Promise(() => {}));
+      await fillAndSubmit(user);
+      await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Address saved'));
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it('does not trust a list asked for before the save', async () => {
+      let answerOld!: (list: never) => void;
+      vi.mocked(listAddresses)
+        .mockReturnValueOnce(new Promise((yes) => (answerOld = yes)))
+        .mockResolvedValue([
+          { id: 'a1', line1: '221B Baker Street', city: 'Mumbai', state: 'Maharashtra', pincode: '400001' },
+        ] as never);
+      addAddressMock.mockResolvedValue({} as never);
+      const user = renderPage();
+      await fillAndSubmit(user);
+      await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+      await act(async () => answerOld([] as never));
+      expect(await screen.findByText(/221B Baker Street/)).toBeInTheDocument();
+      expect(screen.queryByText(/no saved addresses/)).toBeNull();
+    });
+
+    it.each(['accepted', 'refused'])('tells the next person nothing about a save that was %s', async (outcome) => {
+      let settle!: () => void;
+      addAddressMock.mockReturnValue(
+        new Promise((yes, no) => {
+          settle = () => (outcome === 'accepted' ? yes({} as never) : no(new ApiError('Pincode is invalid', 422)));
+        }),
+      );
+      const user = renderPage();
+      await fillAndSubmit(user);
+      await waitFor(() => expect(addAddressMock).toHaveBeenCalled());
+      act(() => useAuthStore.getState().logout());
+      act(() =>
+        useAuthStore.getState().setSession('token-2', { id: 'u2', email: 'b@example.com', name: null, role: 'CUSTOMER' }),
+      );
+      vi.mocked(listAddresses).mockClear();
+      await act(async () => settle());
+      expect(toastSuccess).not.toHaveBeenCalled();
+      expect(toastError).not.toHaveBeenCalled();
+      expect(listAddresses).not.toHaveBeenCalledWith('token-1');
+    });
+
     it('labels every field — they used to be placeholder-only, which vanish once typing starts', async () => {
       const user = renderPage();
       await openTab(user, 'Addresses');
