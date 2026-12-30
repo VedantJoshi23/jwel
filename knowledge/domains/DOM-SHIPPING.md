@@ -1,12 +1,12 @@
 ---
 id: DOM-SHIPPING
 title: 'Jwel — Domain: Shipping'
-version: 0.4.0
-status: Draft
+version: 0.5.0
+status: Review
 owner: Architecture
 reviewers: []
 created: 2026-07-09
-updated: 2026-10-28
+updated: 2026-12-30
 milestone: M5
 category: Domains
 priority: High
@@ -16,10 +16,12 @@ required_by:
   - FEAT-SHIPPING
 related_documents:
   - ARCH-001
+  - DIVERGENCE-LOG
 related_domains:
   - DOM-ORDERING
   - DOM-INVENTORY
-related_features: []
+related_features:
+  - FEAT-DELIVERY-ESTIMATE
 related_decisions:
   - ADR-0001
   - ADR-0024
@@ -36,244 +38,215 @@ complexity: High
 
 # Domain: Shipping
 
-> **IN PROGRESS — revised 2026-09-21 per `ADR-0029`.** The Shiprocket account
-> is restored and API access exists (KC-101 resolved). This body is now the
-> design being built, not a parked one, so it has been revised in place rather
-> than only annotated. Items `ADR-0029` withdraws — everything COD-related —
-> are marked **withdrawn** where they stand and kept for the record, not
-> deleted.
+> **Scope of this version: what is built.** This spec governs the shipping
+> behaviour that is live: the pincode check, the admin's pincode exceptions,
+> the shipment tables and the carrier webhook (Phases 0 and 1 of `ADR-0029`).
 >
-> **Built so far:** `ShiprocketShippingProvider.checkServiceability` — a live
-> carrier lookup behind `ShippingProviderPort`, degrading to `ADR-0024`'s
-> static estimator on any failure; the `shipments` and
-> `shipment_status_history` tables; the token-authenticated webhook, which
-> records carrier status and publishes the `shipment.*` events (`eae42cc`).
-> **Not yet built:** shipment creation and cancellation, the reconciliation
-> poll, customer tracking, NDR/RTO handling. `FEAT-SHIPPING` tracks which
-> acceptance criteria have landed.
+> **Not built:** creating or cancelling a shipment, the tracking poll, customer
+> tracking, failed deliveries and returns to origin, and the deliverability
+> check at checkout. Each is listed in §9 with the point by which it must
+> exist. **No code creates a shipment today**, so the shipment tables stay
+> empty and the webhook has nothing to update.
 >
-> **Declared a bounded context 2026-10-28** (`ARCH-001` Amendment A5,
-> `ADR-0032`). **Freeze gate** (Oriveda `ADR-0005` rule 2, `risk: High`): this
-> spec is Frozen before any Phase 2 code starts and before any production
-> release that ships Shipping behaviour.
->
-> History: annotated as not implemented 2026-08-06 (`ADR-0009`, KC-162);
-> interim estimator added 2026-08-28 (`ADR-0024`).
+> **Gate for what comes next.** Nothing in §9 "Deferred" may be built until
+> this spec has been revised to include it and Frozen again (Oriveda `ADR-0005`
+> rule 2, `risk: High`; `ADR-0032`).
 
-**Tier:** Full — owns real data (shipments, tracking events) and several
-invariants of its own; not a derived projection of another domain.
+**Tier:** Full. It owns real data and has invariants of its own.
 
 ## 1. Overview
 
-Owns the lifecycle of a physical shipment from creation through delivery
-(or return-to-origin): checkout-time serviceability checks, shipment/AWB
-creation with the carrier aggregator (Shiprocket, per `ADR-0001`),
-consuming carrier webhook events, and non-delivery (NDR) and
-return-to-origin (RTO) handling. It requests Order status transitions
-rather than performing them. The store is prepaid-only (KC-109,
-`ADR-0029`), so there is no COD eligibility or remittance to own.
+Shipping answers "can we deliver here, and roughly when?", and holds the record
+of each physical shipment as the carrier reports it. The carrier aggregator is
+Shiprocket (`ADR-0001`), behind one port. Shipping reports what happened to a
+shipment as events. It never changes an order itself. The store is prepaid-only
+(KC-109, `ADR-0029`), so there is no cash on delivery to own.
 
 ## 2. Ownership
 
 ### Owns
 
-- Shipment records (carrier, AWB number, status, tracking URL, estimated
-  delivery) — one per Order, created once the order enters fulfillment.
-- Shipment status history (mirrors `OrderStatusHistory`'s pattern).
-- Serviceability results (per-pincode deliverability, estimated delivery
-  window) — a live read of Shiprocket's own lookup, not a permanent
-  system of record.
-- ~~COD remittance ledger entries~~ — **withdrawn** (`ADR-0029`): the store
-  is prepaid-only (KC-109), so there is no remittance to reconcile.
+- Shipments and their status history: at most one shipment per order.
+- Pincode exceptions: places the shop has marked as not deliverable, or given
+  its own delivery window.
+- The answer to a deliverability check. It is worked out on each request and
+  never stored.
+- The carrier integration, including the webhook and its token.
 
 ### Explicitly Does NOT Own
 
-*(restated from `ARCHITECTURE.md` §3's Service Boundaries table)*
-
-- Order lifecycle/status itself — Shipping only ever requests a
-  transition via an event Order listens for and applies (see §5, §7).
-- Payment status — which Payments alone owns. An RTO on a (prepaid)
-  order surfaces a refund decision to the admin; Shipping never issues
-  or records a refund.
-- Inventory stock levels — an RTO triggers a restock request to
-  Inventory, the same way Returns already does; Shipping doesn't touch
-  `inventory_items` directly.
+- Order status. Ordering moves itself.
+- Payment status and refunds, which belong to Payments and Returns.
+- Stock, which belongs to Inventory.
+- What the customer is charged for delivery (`ARCH-001` §1.1).
 
 ## 3. Invariants
 
+Numbers are kept from earlier versions, because code and ADRs cite them.
+Invariants 1 and 6 to 11 are in force. 2, 3 and 5 are deferred, and 4 is
+withdrawn.
+
 ### Invariant 1
 
-> Shipping never writes `orders.status` directly. It publishes an event
-> (`ShipmentDelivered`, `ShipmentRtoInitiated`, etc.); Order alone applies
-> the resulting transition.
+> Shipping never writes `orders`. It publishes an event, and Ordering alone
+> applies any change to the order.
 
-**Source:** `ARCHITECTURE.md` §3's cross-module communication rule ("never
-by importing another module's repository or entity directly") — the same
-boundary the Payments→Order direct-write bug violated and was fixed for
-(see the M8 implementation audit). Applying that same rule to a brand-new
-domain from the start, not after a bug is found this time.
+**Source:** Constitution Law 5; `ADR-0032`.
+**Checked by:** `common/architecture.spec.ts`.
 
-### Invariant 2
+### Invariant 2 — DEFERRED (§9, D1)
 
-> A deliverability check on the delivery pincode happens at checkout
-> before payment. A **carrier-verified** "not deliverable" blocks the
-> order; an unavailable or failed check does not (see §8, first edge case).
+> A deliverability check on the delivery pincode happens at checkout before
+> payment. A **carrier-verified** "not deliverable" blocks the order; an
+> unavailable or failed check does not.
 
-**Source:** `PRODUCT.md` FR-9 (Checkout: "shipping method selection") —
-taking payment for an order no courier can deliver is worse than refusing
-it up front. *Narrowed 2026-09-21 by `ADR-0029`:* the original text also
-gated COD here; with the store prepaid-only (KC-109) only deliverability
-remains.
+**Source:** `PRODUCT.md` FR-9; `ADR-0029`. Checkout makes no such check today.
 
-### Invariant 3
+### Invariant 3 — DEFERRED (§9, D2)
 
-> Every shipment above ₹50,000 declared value must carry Shiprocket's
-> per-shipment insurance; shipments at or below that threshold may ship
-> uninsured.
+> Every shipment above ₹50,000 declared value carries Shiprocket's
+> per-shipment insurance. At or below that, it may ship uninsured.
 
-**Source:** New decision, this domain spec. Rationale: jewellery AOV is
-high enough that uninsured high-value shipments are a real,
-unbounded loss exposure; a flat threshold (revisit once real claims data
-exists) is simpler to reason about and audit than a percentage-of-order
-rule.
-
-**Status (2026-09-21, `ADR-0029`):** the rule stands, but no code path
-enforces it yet — every product is priced ₹1,850–₹5,500, so no shipment
-can reach the threshold. `ADR-0029`'s Revisit Criteria re-arm it before
-any product priced at or above ₹25,000 can ship.
+**Source:** `ADR-0029` decision 2. No code enforces it, and no product is
+priced near it.
 
 ### Invariant 4 — WITHDRAWN
 
 **Withdrawn 2026-09-21 by `ADR-0029`:** the store is prepaid-only (KC-109).
-Retained below for the record.
+Kept for the record.
 
-> COD is disabled for orders above ₹25,000, and for any customer account
-> with no previously delivered order (COD is available only to
-> "COD-proven" customers past that value, or first-time customers below
-> it).
+> COD is disabled for orders above ₹25,000, and for any customer account with
+> no previously delivered order.
 
-**Source:** New decision, this domain spec. Rationale: COD is the primary
-fraud vector named in the earlier Shiprocket-integration discussion
-("order-and-reject," fake addresses) — a value cap plus a first-order
-restriction is a common, low-friction mitigation that doesn't require
-building a full risk-scoring system for MVP.
+### Invariant 5 — DEFERRED (§9, D5)
 
-### Invariant 5
+> A failed delivery is resolved (another attempt, or return to origin) within
+> 48 hours. After that it is shown to the admin as overdue. It never expires
+> silently.
 
-> A non-delivery report (NDR) must be resolved (reattempt scheduled or
-> return-to-origin confirmed) within the carrier's SLA window (modeled as
-> 48 hours) — an unresolved NDR past that window auto-escalates to the
-> admin queue as overdue, it does not silently expire.
+**Source:** a decision in this spec. The 48 hours is a starting figure.
 
-**Source:** New decision, this domain spec, informed by Shiprocket's own
-documented NDR workflow. The 48h figure is a starting heuristic (flagged
-in §9 Open Questions), not derived from jwel's own operational data,
-which doesn't exist yet.
+### Invariant 6
+
+> Every deliverability answer says where it came from. Only an answer that came
+> from the carrier for that request is marked `CARRIER_VERIFIED`. Everything
+> else is marked `ESTIMATED`.
+
+**Source:** Constitution Law 1; `ADR-0024`.
+
+### Invariant 7
+
+> A pincode exception recorded by the shop always wins, over the default
+> estimate and over a live carrier answer.
+
+**Source:** `FEAT-DELIVERY-ESTIMATE` §7; `ADR-0024`.
+
+### Invariant 8
+
+> A carrier failure never fails the deliverability check. The answer falls back
+> to the default estimate.
+
+**Source:** `ADR-0024`; `ADR-0029`.
+
+### Invariant 9
+
+> The carrier webhook is believed only with the right token. If no token is
+> configured, every call is refused.
+
+**Source:** `ADR-0029` decision 3; `STD-SECURITY`.
+
+### Invariant 10
+
+> A shipment's status follows the carrier's own event times. A repeated or
+> older report changes nothing. `DELIVERED`, `RTO_DELIVERED` and `CANCELLED`
+> are final, and a shipment on its way back to us never returns to the delivery
+> path.
+
+A failed delivery (`NDR`) may move to `OUT_FOR_DELIVERY`: that is a second
+attempt, not a step backwards. This is why status is ordered by time and not by
+rank.
+
+**Source:** §8 case 2; `ADR-0029`.
+
+### Invariant 11
+
+> An order has at most one shipment, a tracking number belongs to at most one
+> shipment, and no shipment past `CREATED` lacks a tracking number, unless it
+> was cancelled.
+
+**Source:** Constitution Law 4. **Enforced by the database:** two unique
+constraints and the `tracked_status_has_awb` check.
 
 ## 4. API Surface
 
-- `GET /api/v1/shipping/serviceability?pincode=...` — public, used by
-  the storefront pincode widget and at checkout before payment.
-  (`codRequested` is still accepted for backward compatibility and
-  ignored — `ADR-0029`.)
-- `GET /api/v1/orders/:id/tracking` — customer-facing tracking detail
-  (carrier, AWB, status timeline, estimated delivery); a thin read over
-  Shipping's own data, exposed through Order's existing
-  `GET /api/v1/orders/:id` surface or as its own endpoint (implementation
-  choice for `FEAT-SHIPPING` §4, not fixed here).
-- `POST /api/v1/shipping/webhooks/carrier` — server-to-server callback on
-  the API origin, not part of the public API surface. Authenticated by a
-  constant-time comparison of the `x-api-key` header against
-  `SHIPROCKET_WEBHOOK_SECRET`: Shiprocket sends a fixed token, not a body
-  signature, and rejects URLs containing `shiprocket`/`sr`/`kr`
-  (`ADR-0029`). An unrecognised AWB is acknowledged with 200 and logged.
-- `POST /api/v1/admin/orders/:id/shipment` — admin/staff creates the
-  shipment for a packed `PROCESSING` order (`ADR-0029`: admin-triggered,
-  Shiprocket's recommended courier).
-- `GET /api/v1/admin/shipments` / `GET /api/v1/admin/shipments/:id` —
-  admin shipment list/detail, including NDR queue.
-- `POST /api/v1/admin/shipments/:id/ndr-decision` — admin resolves an NDR
-  (reattempt or confirm RTO).
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /api/v1/shipping/serviceability?pincode=` | Public | Returns `deliverable`, a window in days, and `source` (Invariant 6). `codRequested` is accepted and ignored. |
+| `GET`, `POST /api/v1/admin/shipping/pincode-overrides` | Admin, staff | Lists and adds pincode exceptions |
+| `PATCH`, `DELETE /api/v1/admin/shipping/pincode-overrides/:id` | Admin, staff | Changes and removes them |
+| `POST /api/v1/shipping/webhooks/carrier` | Carrier, by token | Receives a status report (Invariant 9) |
+
+- The webhook compares the `x-api-key` header with `SHIPROCKET_WEBHOOK_SECRET`
+  in constant time. It is registered on the API origin, and its address avoids
+  the words Shiprocket refuses (`ADR-0029`).
+- With the right token the webhook always answers 200, including for an unknown
+  tracking number or an unreadable report. Shiprocket will not save a webhook
+  that answers otherwise, and sending the same report again would not help.
+- Adding, changing or removing a pincode exception is written to the audit log.
 
 ## 5. Events
 
 ### Publishes
 
 `shipment.picked_up`, `shipment.in_transit`, `shipment.out_for_delivery`,
-`shipment.delivered`, `shipment.ndr_raised`, `shipment.rto_initiated` —
-published today by the webhook. `shipment.created` arrives with Phase 2.
-Named in the bus's `context.verb` convention (`common/event-bus/events.ts`),
-as every other event is; v0.2.0's `ShipmentPickedUp`-style names came from the
-pre-Oriveda `ARCHITECTURE.md` catalogue (`DIV-003`, resolved by this revision).
-(`CodRemittanceReceived` — **withdrawn**, `ADR-0029`.)
+`shipment.delivered`, `shipment.ndr_raised`, `shipment.rto_initiated`.
+
+Each is published once, after the change is saved, and only if the status
+changed. **Nothing listens to them yet** (`ARCH-001` §3). `RTO_DELIVERED` and
+`CANCELLED` are recorded but publish nothing.
 
 ### Consumes
 
-None inbound — Shipping is triggered by direct calls, not by listening for
-an Order event: the admin's create-shipment command, which Shipping serves
-itself (`ADR-0032` decision 3), and Ordering's `cancelShipment` on
-cancellation (`DOM-ORDERING` §7). (This asymmetry —
-Shipping is called by Order but talks back only via events, never a
-direct call into Order — is deliberate: it's the same one-way event
-discipline Payments now follows after the M8 audit fix, applied here from
-first design rather than retrofitted.)
+None.
 
 ## 6. Data Ownership
 
-New tables (all new, no existing table's ownership changes):
+- **`shipments`**: `orderId` (unique, a read reference to `orders`), `provider`,
+  `providerOrderId`, `providerShipmentId`, `awbCode` (unique, the tracking
+  number), `courierName`, `status`, `trackingUrl`, `estimatedDelivery`,
+  `lastEventAt`.
+- **`shipment_status_history`**: `shipmentId`, `status`, `note` (the carrier's
+  own words), `occurredAt`.
+- **`pincode_serviceability_overrides`**: `pincode` (unique), `deliverable`,
+  `estimatedMinDays`, `estimatedMaxDays`, `note`. The database checks the
+  pincode format, that the window is in order, and that a place marked not
+  deliverable has no window.
 
-- `shipments` — `id`, `orderId` (unique FK to `orders`), `provider`
-  (enum, `SHIPROCKET` today), `awbNumber`, `courierName`, `status`
-  (enum: `CREATED`, `PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`,
-  `DELIVERED`, `NDR`, `RTO_INITIATED`, `RTO_DELIVERED`), `insured`
-  (boolean), `estimatedDelivery`, `trackingUrl`, `createdAt`, `updatedAt`.
-- `shipment_status_history` — mirrors `order_status_history`'s shape:
-  `id`, `shipmentId`, `status`, `note`, `occurredAt`.
-- ~~`cod_remittances`~~ — **withdrawn** (`ADR-0029`); not created.
+**Statuses:** `CREATED`, `PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`, `NDR`,
+`DELIVERED`, `RTO_INITIATED`, `RTO_DELIVERED`, `CANCELLED`.
 
-`shipments` additionally carries the provider's own identifiers
-(Shiprocket order id and shipment id), needed to assign an AWB and to
-cancel — an implementation detail of the one adapter, recorded here so
-the schema is not a surprise.
+There is no `insured` column. It arrives with Invariant 3, if that is built.
 
-`shipments.orderId` is a cross-context foreign key to `orders` (read
-reference only) — per the M8 audit's correction to `STD-DATABASE`, this
-is fine; the boundary rule that matters is no cross-context *write*,
-which Invariant 1 already covers.
+The default delivery window (`shipping.default_min_days` and
+`shipping.default_max_days`) is kept in Settings, a shared service.
 
 ## 7. Dependencies
 
 ### Allowed
 
-- **Ordering (read)** — the order id, shipping-address snapshot and totals
-  needed to create a shipment (`ADR-0032` decision 4). Shipping never calls
-  back into Ordering; it reports only through events Ordering's own
-  listener applies (§5). The reverse edge — Ordering commanding
-  `cancelShipment` — is declared where it belongs, in `DOM-ORDERING` §7
-  (v1.3.0). *v0.2.0 claimed `DOM-ORDER.md` did not exist and made this
-  section authoritative for it; `DOM-ORDERING` has been Frozen since
-  2026-08-07 (`ADR-0032`).*
-- **Inventory** — the one domain Shipping actually *calls*: a direct
-  `restock()` request on a confirmed RTO (mirrors how Returns already
-  calls Inventory on a confirmed return).
+- **Ordering (read)**: the order id, address snapshot and totals needed to
+  create a shipment (`ADR-0032` decision 4). Declared, not used yet.
+- **Inventory (command)**: `restock()` when a parcel comes back. Declared, not
+  used yet.
 
-Notification and Payment are deliberately **not** listed here even
-though `ARCHITECTURE.md`'s event catalog shows them as consumers of
-Shipping's events — publishing an event isn't calling a domain; it's the
-reverse dependency (Notification and Payment each independently depend
-on Shipping's events, the same asymmetry Order has). Neither belongs in
-Shipping's own Allowed list; each would list Shipping as a consumed
-event source in its own (Notification's, Payment's) domain spec instead.
+Ordering commanding `cancelShipment` is Ordering's dependency, declared in
+`DOM-ORDERING` §7.
 
 ### Forbidden
 
-- Direct writes to `orders`, `payments`, or `inventory_items` tables —
-  every cross-domain effect goes through a service call Shipping
-  initiates (Inventory restock) or an event it publishes (everything
-  else), never a direct Prisma write into another domain's table.
-- Reading or writing `users.passwordHash` or any Identity-owned field —
-  Shipping only ever needs a shipping address snapshot (already captured
-  on `Order.shippingAddress`), never raw user/account data.
+- Writing any table owned by another context, including `orders`, `payments`
+  and `inventory_items`.
+- Reading or writing Identity's data. The order's address snapshot is enough.
 
 ```yaml oriveda-boundary
 domain: DOM-SHIPPING
@@ -287,55 +260,82 @@ forbidden_dependencies:
   - DOM-IDENTITY
 ```
 
-The block above is the machine-checkable subset of this section (`ADR-0034`).
-The prose stays authoritative for what the block cannot say: read versus
-command, and which tables may not be written. Shared services (`ARCH-001`
-§1.2) are deliberately absent, not forbidden.
-*v0.4.0, 2026-10-28: block added. Decided by the Principal Engineer under
-authority delegated by the owner (Vedant) on 2026-10-28.*
+The block is the machine-checkable subset of this section (`ADR-0034`). The
+prose decides what the block cannot say: read or command, and which tables may
+not be written. Shared services (`ARCH-001` §1.2) are deliberately absent, not
+forbidden.
 
 ## 8. Edge Cases & Validations
 
-- **Shiprocket serviceability check fails/times out at checkout.**
-  Degrade to `ADR-0024`'s static estimate (`source: 'ESTIMATED'`) and let
-  checkout proceed — never block checkout on a third-party API being
-  down; a provider outage is handled, not fatal.
-- **Webhook delivered out of order or duplicated.** Shipment status
-  transitions must be idempotent and monotonic (e.g. a `PICKED_UP`
-  webhook arriving after `DELIVERED` was already recorded is a no-op, not
-  a regression) — same idempotency discipline `PaymentsService.markSucceeded`
-  already uses for payment-webhook replay.
-- **NDR resolving to RTO.** Every order is prepaid (KC-109), so an RTO
-  always means money was taken for goods that came back: Inventory
-  restocks, and the order surfaces for an admin refund decision. *(The
-  original COD-vs-prepaid distinction here is withdrawn with COD —
-  `ADR-0029`.)*
-- **Webhook never arrives.** A scheduled reconciliation polls tracking
-  for every shipment not yet in a terminal state, so a lost webhook
-  delays a status change rather than losing it (Constitution Law 6,
-  `ADR-0029`).
-- **Shiprocket wallet empty at shipment creation.** AWB assignment fails;
-  the admin action must report that cause plainly, and the order stays
-  `PROCESSING` with no shipment recorded.
-- **Order cancelled after a shipment was already created but before
-  pickup.** Shipping must attempt to cancel the Shiprocket-side
-  shipment/AWB, not just stop tracking it locally — an uncancelled AWB on
-  a cancelled order is a real operational cost (courier still attempts
-  pickup).
-- **Declared value insurance threshold at exactly ₹50,000.** Invariant 3
-  is written as "above ₹50,000" (strictly greater than) — an order at
-  exactly the threshold is uninsured; this boundary choice should be
-  revisited once real claims/loss data exists (see §9).
+1. **The carrier lookup fails or is slow.** The default estimate is returned,
+   marked `ESTIMATED` (Invariants 6 and 8).
+2. **A report arrives twice, or late.** It is ignored (Invariant 10). Two
+   reports arriving together are settled by the database write, so only one
+   applies.
+3. **A report for a tracking number we don't know.** It is logged and answered
+   with 200.
+4. **A status we don't recognise.** It is not applied, and a warning is logged.
+   Someone must then add it to the mapping, because nothing else will.
+5. **A report with no usable tracking number, status or time.** It is ignored
+   and logged. The time we received it is never used in place of the event's.
+6. **A very long tracking number.** It is read as text, so no digits are lost.
+7. **The carrier's live lookup isn't fully configured.** The shop runs on
+   estimates and logs an error when it starts. It does not refuse to start,
+   because no money is at risk.
+8. **The carrier offers no courier for a pincode.** The answer is "not
+   deliverable", `CARRIER_VERIFIED`.
 
 ## 9. Open Questions
 
-- ~~**`DOM-ORDER.md` does not yet exist.**~~ — **Withdrawn 2026-10-28**
-  (`ADR-0032`): the premise was false. `DOM-ORDERING` exists, Frozen since
-  2026-08-07, and its §7 now declares the Ordering → Shipping command.
-- **The 48h NDR SLA window (Invariant 5) and the ₹50,000 threshold
-  (Invariant 3) are starting heuristics**, not derived from jwel's own
-  operational data (none exists pre-launch) — revisit once real
-  order/NDR volume exists.
-- ~~Whether Shipping needs its own admin UI or extends the existing
-  Admin Orders page~~ — **resolved** (`ADR-0029`): shipment actions and
-  tracking extend the Admin Orders page.
+### Deferred
+
+Known rules and features this version does not govern. "Needed by" is the
+latest point at which each must be built and Frozen here.
+
+| # | What | Needed by | Until then, we expect |
+| --- | --- | --- | --- |
+| D1 | Deliverability check at checkout (Invariant 2) | Before the shop takes real payments | An order can be placed for a place we can't deliver to. The shop contacts the customer and cancels it. |
+| D2 | Insurance (Invariant 3) | Before any product priced at ₹25,000 or more is published (`ADR-0029`) | Shipments are uninsured. |
+| D3 | Creating a shipment (admin action), cancelling it when its order is cancelled, and `shipment.created` | Before staff book couriers through this system | Staff book in Shiprocket's own site and update the order by hand. |
+| D4 | A regular check of open shipments, so a lost webhook only delays a status (`ADR-0029` decision 8) | The same release as D3 | No effect, because no shipments exist here. |
+| D5 | Failed-delivery queue with the 48-hour limit (Invariant 5) | The same release as D3 | Staff watch Shiprocket's own site. |
+| D6 | A parcel that comes back: restock, and ask an admin to decide the refund | The same release as D3 | Staff restock and refund by hand. |
+| D7 | Tracking shown to the customer | No later than any promise of tracking on the site | Customers see only the order's status. |
+
+D3 also waits on the shop for its pickup location, package weights and sizes,
+and a funded Shiprocket wallet.
+
+### Assumptions
+
+Made without the client, on the owner's decision of 2026-12-29. Each is a
+working assumption, not a confirmed fact.
+
+| # | We assume | Basis | If wrong |
+| --- | --- | --- | --- |
+| A1 | The shop sends only to Indian addresses, one parcel per order | The address form and the one-shipment rule | Split or foreign shipments need a new data model |
+| A2 | The default window of 4 to 7 business days is reasonable | Chosen for `ADR-0024`, never measured | Customers get a wrong estimate, marked "Estimated". An admin can change it in Settings. |
+| A3 | Marking everywhere as deliverable, unless the shop says otherwise, is acceptable while estimates are used | `ADR-0024` | See D1 |
+| A4 | A parcel weighs about 0.25 kg | A placeholder, used only to look up couriers | The estimate may be off. It must be replaced by real weights before D3. |
+| A5 | Carrier times without a zone are Indian time | Shiprocket's sample report | Times would be 5½ hours out. Their order would not change. |
+| A6 | The carrier's status words are the ones we have mapped | One sample report and public descriptions | Case 4 in §8 |
+| A7 | 48 hours suits failed deliveries, and ₹50,000 suits insurance | Starting figures; no data yet | Revisit once real shipments exist |
+
+## Constitution compliance
+
+Law 1: an estimate is always marked as one (Invariant 6), and this spec says
+what is not built. Law 4: Invariant 11 and the pincode rules are enforced by
+the database. Law 5: no writes across contexts (Invariant 1). Law 6: the
+recovery from a lost webhook is D4. It isn't built, so none is claimed, and it
+must have been exercised before shipments are created here.
+
+## Revision history
+
+- **0.5.0, 2026-12-30.** Narrowed to what is built, so it can be Frozen and
+  close `DIV-004`. Unbuilt rules moved to §9 with a "needed by" point.
+  Assumptions listed. Corrected against the code: `DIV-006`, `DIV-007`,
+  `DIV-008`.
+- **0.4.0, 2026-10-28.** Boundary block added (`ADR-0034`).
+- **0.3.0, 2026-10-28.** Declared a bounded context (`ADR-0032`); event names
+  corrected (`DIV-003`).
+- **0.2.0, 2026-09-21.** Cash on delivery withdrawn; webhook made concrete
+  (`ADR-0029`).

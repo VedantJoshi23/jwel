@@ -64,7 +64,7 @@ documents:
   title: Jwel / ELYSIAN — Divergence Log
   path: knowledge/decisions/DIVERGENCE-LOG.md
   status: Draft
-  version: 0.2.0
+  version: 0.3.0
   milestone: M8
 - id: DISC-001
   title: Discovery — Repository Structure
@@ -219,8 +219,8 @@ documents:
 - id: DOM-SHIPPING
   title: 'Jwel — Domain: Shipping'
   path: knowledge/domains/DOM-SHIPPING.md
-  status: Draft
-  version: 0.4.0
+  status: Review
+  version: 0.5.0
   milestone: M5
 - id: DOM-SHOPPING
   title: 'Jwel / ELYSIAN — Domain: Shopping'
@@ -369,8 +369,8 @@ documents:
 - id: FEAT-SHIPPING
   title: 'Jwel — Feature: Shiprocket Order Fulfillment & Tracking'
   path: knowledge/features/FEAT-SHIPPING.md
-  status: Proposal
-  version: 0.2.0
+  status: Review
+  version: 0.3.0
   milestone: M6
 - id: FEAT-SIZE-TAXONOMY
   title: 'Jwel / ELYSIAN — Feature: Category-Aware Size Taxonomy & Filter'
