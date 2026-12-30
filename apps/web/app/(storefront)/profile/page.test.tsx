@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import ProfilePage from './page';
+import { accountQueryKey } from '@/lib/account-query-key';
 import { useAuthStore } from '@/lib/auth-store';
 import { getOrders } from '@/lib/api/orders';
-import { getReturns } from '@/lib/api/returns';
+import { createReturn, getReturns } from '@/lib/api/returns';
 import { listAddresses, addAddress } from '@/lib/api/users';
 import { ApiError } from '@/lib/api/client';
 import type { CustomerReturn, Order } from '@/lib/api/types';
@@ -67,8 +68,9 @@ function makeReturn(over: Partial<CustomerReturn> = {}): CustomerReturn {
   } as CustomerReturn;
 }
 
+let client: QueryClient;
 function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <ProfilePage />
@@ -181,6 +183,154 @@ describe('ProfilePage — returns', () => {
     });
   });
 
+  describe('when returns are not known (FEAT-ACCOUNT-LOAD-STATES)', () => {
+    const fault = () => new ApiError('Simulated failure', 500);
+    const requestButton = () => screen.queryByRole('button', { name: 'Request a return' });
+    afterEach(() => act(() => onlineManager.setOnline(true)));
+
+    it('says it is checking, and offers no return meanwhile', async () => {
+      returns.mockReturnValue(new Promise(() => {}));
+      await openTab(renderPage(), 'Orders');
+      expect(await screen.findByText('Checking returns…')).toBeInTheDocument();
+      expect(requestButton()).toBeNull();
+    });
+
+    it('says once why a return cannot be requested, and offers it after trying again', async () => {
+      orders.mockResolvedValue({
+        items: [makeOrder(), makeOrder({ id: 'order-2' })], page: 1, pageSize: 10, total: 2,
+      } as never);
+      returns.mockRejectedValueOnce(fault());
+      const user = renderPage();
+      await openTab(user, 'Orders');
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "We couldn't check your returns, so you can't request one right now.",
+      );
+      expect(screen.getByText('order-1')).toBeInTheDocument();
+      expect(requestButton()).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Try again to load your returns' }));
+      expect(await screen.findAllByRole('button', { name: 'Request a return' })).toHaveLength(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says nothing about returns when no order has been delivered', async () => {
+      orders.mockResolvedValue({ items: [makeOrder({ status: 'SHIPPED' })], page: 1, pageSize: 10, total: 1 } as never);
+      returns.mockRejectedValue(fault());
+      await openTab(renderPage(), 'Orders');
+      expect(await screen.findByText('order-1')).toBeInTheDocument();
+      await waitFor(() => expect(returns).toHaveBeenCalled());
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('offers no return while the connection is lost, and says why', async () => {
+      returns.mockRejectedValue(fault());
+      await openTab(renderPage(), 'Orders');
+      await screen.findByRole('alert');
+      act(() => onlineManager.setOnline(false));
+      expect(await screen.findByText(
+        "Your connection is lost, so you can't request a return right now. We'll check your returns when it is back.",
+      )).toBeInTheDocument();
+      expect(requestButton()).toBeNull();
+      expect(screen.getByText('order-1')).toBeInTheDocument();
+    });
+
+    describe('when the reply to a request meets another one', () => {
+      let accept: (created: CustomerReturn) => void;
+      async function submit() {
+        vi.mocked(createReturn).mockReturnValue(new Promise((yes) => (accept = yes)));
+        const user = renderPage();
+        await openTab(user, 'Orders');
+        await user.click(await screen.findByRole('button', { name: 'Request a return' }));
+        await user.click(screen.getByRole('button', { name: 'Request return' }));
+        return user;
+      }
+      const refresh = () => void client.refetchQueries({ queryKey: accountQueryKey('u1', 'returns') });
+
+      it('ignores the late answer of an older refresh', async () => {
+        let answerOld!: (list: never) => void;
+        returns.mockResolvedValueOnce([] as never)
+          .mockReturnValueOnce(new Promise((yes) => (answerOld = yes)))
+          .mockReturnValue(new Promise(() => {}));
+        await submit();
+        refresh();
+        await waitFor(() => expect(returns).toHaveBeenCalledTimes(2));
+        await act(async () => accept(makeReturn()));
+        expect(await screen.findByText('Return requested')).toBeInTheDocument();
+        expect(returns).toHaveBeenCalledTimes(3);
+        await act(async () => answerOld([] as never));
+        expect(screen.getByText('Return requested')).toBeInTheDocument();
+      });
+
+      it('shows it once if a refresh has already brought it', async () => {
+        returns.mockResolvedValueOnce([] as never).mockResolvedValueOnce([makeReturn()] as never)
+          .mockReturnValue(new Promise(() => {}));
+        const user = await submit();
+        refresh();
+        await screen.findByText('Return requested');
+        await act(async () => accept(makeReturn()));
+        await openTab(user, 'Returns');
+        expect(await screen.findAllByText('REQUESTED')).toHaveLength(1);
+      });
+
+      it('does nothing once the list is no longer held', async () => {
+        await submit();
+        client.clear();
+        returns.mockClear();
+        await act(async () => accept(makeReturn()));
+        expect(returns).not.toHaveBeenCalled();
+        expect(client.getQueryData(accountQueryKey('u1', 'returns'))).toBeUndefined();
+      });
+    });
+
+    it('never says there are no orders or returns when they could not load', async () => {
+      orders.mockRejectedValue(fault());
+      returns.mockRejectedValue(fault());
+      const user = renderPage();
+      await openTab(user, 'Orders');
+      expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load your orders.");
+      expect(screen.queryByText(/no orders yet/)).toBeNull();
+      await openTab(user, 'Returns');
+      expect(await screen.findByText("We couldn't load your returns.")).toBeInTheDocument();
+      expect(screen.queryByText(/You have no returns/)).toBeNull();
+    });
+
+    it('shows an accepted request on both tabs even if the refresh then fails', async () => {
+      returns.mockResolvedValueOnce([] as never).mockRejectedValue(fault());
+      vi.mocked(createReturn).mockResolvedValue(makeReturn());
+      const user = renderPage();
+      await openTab(user, 'Orders');
+      await user.click(await screen.findByRole('button', { name: 'Request a return' }));
+      await user.click(screen.getByRole('button', { name: 'Request return' }));
+
+      expect(await screen.findByText('Return requested')).toBeInTheDocument();
+      expect(await screen.findByText('Your returns may be out of date.')).toBeInTheDocument();
+      expect(screen.getByText('Return requested')).toBeInTheDocument();
+      await openTab(user, 'Returns');
+      expect(await screen.findByText('REQUESTED')).toBeInTheDocument();
+      expect(screen.queryByText(/You have no returns/)).toBeNull();
+    });
+
+    it('keeps an old list marked as old when a request is added, and shows it once', async () => {
+      const other = makeReturn({ id: 'r-0', orderItem: { ...makeReturn().orderItem, id: 'oi-9' } });
+      returns.mockResolvedValueOnce([other] as never).mockRejectedValueOnce(fault());
+      returns.mockReturnValue(new Promise(() => {}));
+      vi.mocked(createReturn).mockResolvedValue(makeReturn());
+      const user = renderPage();
+      await openTab(user, 'Orders');
+      await screen.findByRole('button', { name: 'Request a return' });
+      await openTab(user, 'Returns');
+      await openTab(user, 'Orders');
+      expect(await screen.findByText('Your returns may be out of date.')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Request a return' }));
+      await user.click(screen.getByRole('button', { name: 'Request return' }));
+      expect(await screen.findByText('Return requested')).toBeInTheDocument();
+      expect(screen.getByText('Your returns may be out of date.')).toBeInTheDocument();
+      await openTab(user, 'Returns');
+      expect(await screen.findAllByText('REQUESTED')).toHaveLength(2);
+    });
+  });
+
   describe('the Addresses tab', () => {
     async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
       await openTab(user, 'Addresses');
@@ -220,6 +370,63 @@ describe('ProfilePage — returns', () => {
       await fillAndSubmit(user);
 
       expect(await screen.findByText(/221B Baker Street/)).toBeInTheDocument();
+    });
+
+    it('says when there are none, but only once the server has said so', async () => {
+      const user = renderPage();
+      await openTab(user, 'Addresses');
+      expect(await screen.findByText('You have no saved addresses yet.')).toBeInTheDocument();
+    });
+
+    it('still saves an address when the list could not load, and confirms it at once', async () => {
+      vi.mocked(listAddresses).mockRejectedValue(new ApiError('Simulated failure', 500));
+      addAddressMock.mockResolvedValue({} as never);
+      const user = renderPage();
+      await openTab(user, 'Addresses');
+      expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load your saved addresses.");
+      expect(screen.queryByText(/no saved addresses/)).toBeNull();
+
+      vi.mocked(listAddresses).mockReturnValue(new Promise(() => {}));
+      await fillAndSubmit(user);
+      await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Address saved'));
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it('does not trust a list asked for before the save', async () => {
+      let answerOld!: (list: never) => void;
+      vi.mocked(listAddresses)
+        .mockReturnValueOnce(new Promise((yes) => (answerOld = yes)))
+        .mockResolvedValue([
+          { id: 'a1', line1: '221B Baker Street', city: 'Mumbai', state: 'Maharashtra', pincode: '400001' },
+        ] as never);
+      addAddressMock.mockResolvedValue({} as never);
+      const user = renderPage();
+      await fillAndSubmit(user);
+      await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+      await act(async () => answerOld([] as never));
+      expect(await screen.findByText(/221B Baker Street/)).toBeInTheDocument();
+      expect(screen.queryByText(/no saved addresses/)).toBeNull();
+    });
+
+    it.each(['accepted', 'refused'])('tells the next person nothing about a save that was %s', async (outcome) => {
+      let settle!: () => void;
+      addAddressMock.mockReturnValue(
+        new Promise((yes, no) => {
+          settle = () => (outcome === 'accepted' ? yes({} as never) : no(new ApiError('Pincode is invalid', 422)));
+        }),
+      );
+      const user = renderPage();
+      await fillAndSubmit(user);
+      await waitFor(() => expect(addAddressMock).toHaveBeenCalled());
+      act(() => useAuthStore.getState().logout());
+      act(() =>
+        useAuthStore.getState().setSession('token-2', { id: 'u2', email: 'b@example.com', name: null, role: 'CUSTOMER' }),
+      );
+      vi.mocked(listAddresses).mockClear();
+      await act(async () => settle());
+      expect(toastSuccess).not.toHaveBeenCalled();
+      expect(toastError).not.toHaveBeenCalled();
+      expect(listAddresses).not.toHaveBeenCalledWith('token-1');
     });
 
     it('labels every field — they used to be placeholder-only, which vanish once typing starts', async () => {

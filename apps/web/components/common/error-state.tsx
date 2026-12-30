@@ -66,10 +66,17 @@ export function ErrorState({
  * error that never became one — a `TypeError` from fetch, or an abort from the
  * client's own timeout — means we never reached the API.
  */
-export function describeError(error: unknown): { title: string; description: string } {
+export function errorKind(error: unknown): 'slow' | 'unreachable' | 'ours' {
   const name = error instanceof Error ? error.name : '';
+  if (name === 'TimeoutError' || name === 'AbortError') return 'slow';
+  if (name === 'TypeError') return 'unreachable';
+  return 'ours';
+}
 
-  if (name === 'TimeoutError' || name === 'AbortError') {
+export function describeError(error: unknown): { title: string; description: string } {
+  const kind = errorKind(error);
+
+  if (kind === 'slow') {
     return {
       title: 'That took too long',
       description:
@@ -77,7 +84,7 @@ export function describeError(error: unknown): { title: string; description: str
     };
   }
 
-  if (name === 'TypeError') {
+  if (kind === 'unreachable') {
     return {
       title: 'We could not reach the shop',
       description:

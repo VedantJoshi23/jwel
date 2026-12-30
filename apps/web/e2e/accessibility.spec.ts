@@ -267,3 +267,55 @@ test.describe('Accessibility — the admin UI on a phone', () => {
     await expectNoViolations(page);
   });
 });
+
+/**
+ * `FEAT-ACCOUNT-LOAD-STATES` criterion 11: the account lists when they could
+ * not load, and when the connection is lost. These are different documents from
+ * the loaded ones, and nobody sees them on a good day. Stubbed for the same
+ * reason as above.
+ */
+test.describe('Accessibility — account lists that could not load', () => {
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(() => {
+      localStorage.setItem(
+        'jwel-auth',
+        JSON.stringify({
+          state: { token: 'stub', user: { id: 'c', email: 'customer@example.com', name: 'Customer', role: 'CUSTOMER' } },
+          version: 0,
+        }),
+      );
+    });
+  });
+
+  const lists: Array<[name: string, path: string, tab: string | null]> = [
+    ['orders', '/profile', 'Orders'],
+    ['returns', '/profile', 'Returns'],
+    ['saved addresses', '/profile', 'Addresses'],
+    ['wishlist', '/wishlist', null],
+  ];
+
+  for (const [name, path, tab] of lists) {
+    test(`${name}`, async ({ page, context }) => {
+      await page.route('**/api/v1/**', (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify({ statusCode: 500, message: 'Simulated failure' }),
+        }),
+      );
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {});
+      if (tab) await page.getByRole('tab', { name: tab }).click();
+
+      // The request is tried four times first, over about seven seconds.
+      await expect(page.getByText(`We couldn't load your ${name}.`)).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('button', { name: `Try again to load your ${name}` })).toBeVisible();
+      await expectNoViolations(page);
+
+      await context.setOffline(true);
+      await expect(page.getByText(`Your connection is lost. Your ${name} will load when it is back.`)).toBeVisible();
+      await expectNoViolations(page);
+    });
+  }
+});

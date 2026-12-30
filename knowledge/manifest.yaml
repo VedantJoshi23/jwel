@@ -60,6 +60,12 @@ documents:
   status: Frozen
   version: 1.0.0
   milestone: M2
+- id: DELEGATION-LOG
+  title: 'Jwel / ELYSIAN — Delegation Log'
+  path: knowledge/decisions/DELEGATION-LOG.md
+  status: Draft
+  version: 0.1.0
+  milestone: M8
 - id: DIVERGENCE-LOG
   title: Jwel / ELYSIAN — Divergence Log
   path: knowledge/decisions/DIVERGENCE-LOG.md
@@ -234,6 +240,12 @@ documents:
   status: Review
   version: 0.1.0
   milestone: M6
+- id: FEAT-ACCOUNT-LOAD-STATES
+  title: 'Jwel / ELYSIAN — Feature: Account Lists Say When They Could Not Load'
+  path: knowledge/features/FEAT-ACCOUNT-LOAD-STATES.md
+  status: Frozen
+  version: 1.0.0
+  milestone: M6
 - id: FEAT-ADMIN-REVIEW-MODERATION
   title: 'Jwel / ELYSIAN — Feature: Admin Review Moderation UI'
   path: knowledge/features/FEAT-ADMIN-REVIEW-MODERATION.md
@@ -262,7 +274,7 @@ documents:
   title: 'Jwel / ELYSIAN — Feature: Customer-Initiated Returns'
   path: knowledge/features/FEAT-CUSTOMER-RETURNS.md
   status: Review
-  version: 0.1.0
+  version: 0.2.0
   milestone: M6
 - id: FEAT-DELIVERY-ESTIMATE
   title: 'Jwel — Feature: Interim Pincode Deliverability Estimate'
@@ -402,6 +414,12 @@ documents:
   status: Review
   version: 0.1.0
   milestone: M6
+- id: INTENT-BRIEF
+  title: 'Jwel / ELYSIAN — Intent Brief for Delegated Review'
+  path: knowledge/discovery/INTENT-BRIEF.md
+  status: Approved
+  version: 1.0.0
+  milestone: M8
 - id: STD-000
   title: Jwel / ELYSIAN — Standards Applicability
   path: knowledge/standards/STD-000-applicability.md
