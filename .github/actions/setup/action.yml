@@ -1,0 +1,26 @@
+name: Set up Node and install
+description: Node, the npm download cache, and the exact tree in package-lock.json.
+
+inputs:
+  node-version:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    # The downloads, not node_modules: `npm ci` still builds the tree from the
+    # lockfile every time, so a stale cache can only cost time.
+    - uses: actions/cache@v4
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+        restore-keys: npm-${{ runner.os }}-
+
+    # `npm ci`, as both Dockerfiles run it: it fails if package.json and the
+    # lockfile disagree, where `npm install` would quietly repair them.
+    - run: npm ci --prefer-offline --no-audit --no-fund
+      shell: bash
