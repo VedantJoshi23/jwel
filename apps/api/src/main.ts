@@ -8,6 +8,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { trustReverseProxy } from './common/http/proxy-trust';
 
 // Versioning is encoded directly in each controller's route prefix
 // (`api/v1/...`, per ARCHITECTURE.md §9) rather than via Nest's built-in
@@ -15,6 +16,7 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   const logger = new Logger('Bootstrap');
+  trustReverseProxy(app);
 
   // Only mounted for the filesystem Storage adapter (see StorageModule) — S3
   // serves media directly, so this route simply doesn't exist in a
