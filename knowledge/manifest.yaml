@@ -268,7 +268,7 @@ documents:
   title: 'Jwel / ELYSIAN — Feature: The Storefront Claims Gate'
   path: knowledge/features/FEAT-CLAIMS-GATE.md
   status: Review
-  version: 0.1.0
+  version: 0.2.0
   milestone: M6
 - id: FEAT-CUSTOMER-RETURNS
   title: 'Jwel / ELYSIAN — Feature: Customer-Initiated Returns'
