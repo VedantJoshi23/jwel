@@ -298,7 +298,7 @@ documents:
   title: 'Jwel / ELYSIAN — Feature: Order Reconciliation Sweep'
   path: knowledge/features/FEAT-ORDER-RECONCILIATION.md
   status: Review
-  version: 0.1.0
+  version: 0.2.0
   milestone: M6
 - id: FEAT-ORDER-REFUND-STATE
   title: 'Jwel / ELYSIAN — Feature: Reachable REFUNDED and the Partial-Return Differentiator'
