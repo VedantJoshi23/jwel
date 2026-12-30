@@ -1,10 +1,11 @@
 ---
 id: FEAT-SHIPPING
 title: 'Jwel — Feature: Shiprocket Order Fulfillment & Tracking'
-version: 0.3.0
-status: Review
+version: 1.0.0
+status: Frozen
 owner: Architecture
-reviewers: []
+reviewers:
+  - Vedant
 created: 2026-07-09
 updated: 2026-12-30
 milestone: M6
@@ -152,6 +153,8 @@ None for this version. The assumptions behind it are in `DOM-SHIPPING` §9.
 
 ### Revision history
 
+- **1.0.0, 2026-12-30.** Frozen at the scope that is built, reviewed by Vedant.
+  Closes `DIV-005`. No rule changed from 0.3.0.
 - **0.3.0, 2026-12-30.** Narrowed to what is built, so it can be Frozen and
   close `DIV-005`. Later phases moved to §3.2. Event names and the
   shipment-creation route corrected to `ADR-0032`.

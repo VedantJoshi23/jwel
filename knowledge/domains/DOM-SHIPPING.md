@@ -1,10 +1,11 @@
 ---
 id: DOM-SHIPPING
 title: 'Jwel — Domain: Shipping'
-version: 0.5.0
-status: Review
+version: 1.0.0
+status: Frozen
 owner: Architecture
-reviewers: []
+reviewers:
+  - Vedant
 created: 2026-07-09
 updated: 2026-12-30
 milestone: M5
@@ -330,6 +331,8 @@ must have been exercised before shipments are created here.
 
 ## Revision history
 
+- **1.0.0, 2026-12-30.** Frozen at the scope that is built, reviewed by Vedant.
+  Closes `DIV-004`. No rule changed from 0.5.0.
 - **0.5.0, 2026-12-30.** Narrowed to what is built, so it can be Frozen and
   close `DIV-004`. Unbuilt rules moved to §9 with a "needed by" point.
   Assumptions listed. Corrected against the code: `DIV-006`, `DIV-007`,
