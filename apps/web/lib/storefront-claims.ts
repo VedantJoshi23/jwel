@@ -153,12 +153,12 @@ export const STOREFRONT_CLAIMS: StorefrontClaim[] = [
   {
     id: 'tarnish-resistant',
     claim: 'Tarnish-resistant plating',
-    where: ['app/(storefront)/faq/page.tsx'],
-    pattern: /tarnish-resistant plating/,
+    where: ['app/(storefront)/faq/page.tsx', 'lib/brand.ts'],
+    pattern: /tarnish-(resistant|proof)/i,
     status: 'resolved',
     resolvedBy: 'removed',
     reality: 'A product claim, not a system claim — nothing here could verify it.',
-    resolution: 'Removed 2026-09-03 (design/ui-redesign) rather than left unverifiable. Re-add only if the client stands behind it.',
+    resolution: 'Removed from the FAQ 2026-09-03 and from the home page 2026-12-30. Re-add only if the client stands behind it.',
   },
   {
     id: 'live-tracking',
@@ -177,15 +177,65 @@ export const STOREFRONT_CLAIMS: StorefrontClaim[] = [
   {
     id: 'free-shipping-999',
     claim: 'Free shipping on orders above ₹999',
-    where: ['lib/brand.ts'],
-    pattern: /Free shipping on orders above ₹999/,
-    status: 'outstanding',
-    reality:
-      'No shipping-fee rule exists at all (KC-012). Three different variants of this promise ' +
-      'appear across the sale bar, PDP and checkout.',
+    where: ['lib/brand.ts', 'app/(storefront)/shipping/page.tsx'],
+    pattern: /above ₹999/,
+    status: 'resolved',
+    resolvedBy: 'removed',
+    reality: 'Checkout charges no delivery fee on any order, so there is no threshold.',
     resolution:
-      'Client sets one threshold; it becomes a setting (FEAT-SETTINGS-STORE) that checkout ' +
-      'actually applies. Until then every variant is unbacked.',
+      'Removed 2026-12-30 by owner decision. The copy now says delivery is free on all orders ' +
+      '(see free-delivery). A threshold can return only with a rule that checkout applies.',
+  },
+  {
+    id: 'free-delivery',
+    claim: 'Free standard delivery on all orders',
+    where: ['app/(storefront)/shipping/page.tsx'],
+    pattern: /Free standard delivery on all orders\./,
+    status: 'resolved',
+    resolvedBy: 'corrected',
+    reality: 'True: `OrdersService.create` sets the delivery charge to 0 for every order.',
+    resolution: 'Done 2026-12-30. **Coupled**: charging for delivery makes this copy wrong.',
+  },
+  {
+    id: 'sale-and-money-off',
+    claim: 'A sale badge, a percentage off, or an amount off at checkout',
+    where: ['lib/brand.ts', 'app/(storefront)/page.tsx', 'app/(storefront)/product/[slug]/page.tsx'],
+    pattern: /SALE LIVE|% OFF|off at checkout/,
+    status: 'resolved',
+    resolvedBy: 'removed',
+    reality: 'Checkout reduces a total only for a coupon the customer enters. No sale is modelled.',
+    resolution:
+      'Removed 2026-12-30 by owner decision. Such copy can return when it names a discount that ' +
+      'checkout applies.',
+  },
+  {
+    id: 'reference-price',
+    claim: 'A struck-out "MRP" with a percentage off',
+    where: [
+      'app/(storefront)/product/[slug]/page.tsx',
+      'components/product/product-price.tsx',
+      'components/product/product-card.tsx',
+      'components/product/price-tag.tsx',
+    ],
+    pattern: /\bMRP\b|line-through|compareAt|% OFF/,
+    status: 'resolved',
+    resolvedBy: 'removed',
+    reality: 'No reference price is stored. The price of another option is not one.',
+    resolution:
+      'Removed 2026-12-30 by owner decision. A product whose options differ in price shows ' +
+      '"From" and the lowest. Needs a stored reference price per option before it can return.',
+  },
+  {
+    id: 'pay-later',
+    claim: 'An unpaid order can be paid from the orders page',
+    where: ['app/(storefront)/checkout/page.tsx'],
+    pattern: /can be paid from your orders page/,
+    status: 'resolved',
+    resolvedBy: 'removed',
+    reality:
+      'No page or endpoint takes payment for an existing order, and an unpaid one is cancelled ' +
+      'after 30 minutes (FEAT-ORDER-RECONCILIATION).',
+    resolution: 'Reworded 2026-12-30 to say that the order is not paid and will be cancelled.',
   },
   {
     id: 'newsletter-signup',

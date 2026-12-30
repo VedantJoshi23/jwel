@@ -59,6 +59,7 @@ export function ProductRail({
               </div>
               <p className="mt-2 text-sm font-medium">{product.name}</p>
               <p className="text-sm text-ink-secondary">
+                {(product.priceMaxMinorUnits ?? 0) > product.priceMinMinorUnits && 'From '}
                 {formatMinorUnits(product.priceMinMinorUnits)}
               </p>
               {product.reason && (

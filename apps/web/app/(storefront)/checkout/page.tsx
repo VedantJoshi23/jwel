@@ -222,9 +222,13 @@ export default function CheckoutPage() {
       finish(response.orderId, response.totalMinorUnits);
     } catch (err) {
       if (err instanceof RazorpayCheckoutError) {
-        // Cancelled or declined: nothing was charged, and the order stays
-        // PENDING so it can be paid from the order page later.
-        setError(`${err.message} Your order is saved and can be paid from your orders page.`);
+        // The order exists and holds stock until the expiry sweep cancels it
+        // (FEAT-ORDER-RECONCILIATION). Nothing lets a customer pay for it later,
+        // so this must not say so (FEAT-CLAIMS-GATE criterion 10).
+        setError(
+          `${err.message} Your order is not paid and will be cancelled automatically after ` +
+            'about 30 minutes. Your bag is unchanged, so you can place the order again.',
+        );
       } else if (err instanceof ApiError) {
         setError(
           'We could not confirm your payment. If you were charged, it will be applied ' +

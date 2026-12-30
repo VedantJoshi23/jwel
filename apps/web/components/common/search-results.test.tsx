@@ -76,9 +76,9 @@ describe('SearchResults', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('shows a price range only when the variants differ', () => {
+  it('says "From" only when the variants differ', () => {
     renderResults(result([hit({ priceMaxMinorUnits: 400000 })]));
-    expect(screen.getByText(/–/)).toBeInTheDocument();
+    expect(screen.getByText(/^From ₹/)).toBeInTheDocument();
   });
 
   it('says when nothing matched', async () => {
