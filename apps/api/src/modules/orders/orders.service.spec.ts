@@ -48,10 +48,12 @@ describe('OrdersService', () => {
   let auditLog: { record: jest.Mock };
   let metrics: { orderReconciliationTotal: { inc: jest.Mock } };
   let service: OrdersService;
-  let tx: { order: { create: jest.Mock; update: jest.Mock } };
+  let tx: {
+    order: { create: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
+    orderStatusHistory: { create: jest.Mock };
+  };
 
   beforeEach(() => {
-    tx = { order: { create: jest.fn(), update: jest.fn() } };
     prisma = {
       order: {
         findUnique: jest.fn(),
@@ -64,6 +66,10 @@ describe('OrdersService', () => {
       orderStatusHistory: { create: jest.fn() },
       productVariant: { findMany: jest.fn() },
       $transaction: jest.fn((arg) => (typeof arg === 'function' ? arg(tx) : Promise.all(arg))),
+    };
+    tx = {
+      order: { create: jest.fn(), update: jest.fn(), updateMany: prisma.order.updateMany },
+      orderStatusHistory: prisma.orderStatusHistory,
     };
     inventory = { commit: jest.fn(), release: jest.fn(), reserve: jest.fn() };
     coupons = { validateForRedemption: jest.fn(), redeem: jest.fn() };
@@ -449,14 +455,14 @@ describe('OrdersService', () => {
       prisma.productVariant.findMany.mockResolvedValue([fakeVariant('v1', 1000)]);
       tx.order.create.mockResolvedValue({ id: 'o1', items: [] });
       payments.initiateForOrder.mockRejectedValue(new Error('Razorpay is down'));
-      prisma.order.update.mockResolvedValue({});
+      tx.order.update.mockResolvedValue({});
 
       await expect(
         service.create('u1', { items: [{ variantId: 'v1', quantity: 2 }], shippingAddress: {} } as any),
       ).rejects.toThrow('Razorpay is down');
 
-      expect(inventory.release).toHaveBeenCalledWith('v1', 2);
-      expect(prisma.order.update).toHaveBeenCalledWith({
+      expect(inventory.release).toHaveBeenCalledWith('v1', 2, tx);
+      expect(tx.order.update).toHaveBeenCalledWith({
         where: { id: 'o1' },
         data: expect.objectContaining({ status: OrderStatus.CANCELLED }),
       });
@@ -586,6 +592,10 @@ describe('OrdersService', () => {
   });
 
   describe('expireStalePendingOrders', () => {
+    const unpaid = [
+      { payment: { is: null } },
+      { payment: { is: { status: { in: [PaymentStatus.PENDING, PaymentStatus.FAILED] } } } },
+    ];
     const staleOrder = {
       id: 'o-stale',
       items: [{ variantId: 'v1', quantity: 2 }],
@@ -598,7 +608,7 @@ describe('OrdersService', () => {
       const expired = await service.expireStalePendingOrders();
 
       expect(expired).toBe(1);
-      expect(inventory.release).toHaveBeenCalledWith('v1', 2);
+      expect(inventory.release).toHaveBeenCalledWith('v1', 2, tx);
       expect(prisma.orderStatusHistory.create).toHaveBeenCalledWith({
         data: {
           orderId: 'o-stale',
@@ -608,16 +618,14 @@ describe('OrdersService', () => {
       });
     });
 
-    // Only PENDING payments are eligible — the query, not the loop, is what
-    // keeps a paid order out of this sweep entirely.
-    it('only considers PLACED orders whose payment is still PENDING', async () => {
+    it('considers PLACED orders whose payment is pending, failed or missing', async () => {
       prisma.order.findMany.mockResolvedValue([]);
 
       await service.expireStalePendingOrders();
 
       const where = prisma.order.findMany.mock.calls[0][0].where;
       expect(where.status).toBe(OrderStatus.PLACED);
-      expect(where.payment).toEqual({ is: { status: PaymentStatus.PENDING } });
+      expect(where.OR).toEqual(unpaid);
       expect(where.createdAt.lt).toBeInstanceOf(Date);
     });
 
@@ -644,9 +652,20 @@ describe('OrdersService', () => {
       await service.expireStalePendingOrders();
 
       expect(prisma.order.updateMany).toHaveBeenCalledWith({
-        where: { id: 'o-stale', status: OrderStatus.PLACED },
+        where: { id: 'o-stale', status: OrderStatus.PLACED, OR: unpaid },
         data: { status: OrderStatus.CANCELLED },
       });
+    });
+
+    it('carries on with the next order when one cannot be expired', async () => {
+      const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      prisma.order.findMany.mockResolvedValue([staleOrder, { id: 'o-next', items: [] }]);
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      inventory.release.mockRejectedValueOnce(new Error('database went away'));
+
+      expect(await service.expireStalePendingOrders()).toBe(1);
+      expect(metrics.orderReconciliationTotal.inc).toHaveBeenCalledTimes(1);
+      errorSpy.mockRestore();
     });
 
     it('returns 0 and touches nothing when there is nothing stale', async () => {
