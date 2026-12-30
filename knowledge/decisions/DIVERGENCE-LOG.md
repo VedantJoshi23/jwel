@@ -1,12 +1,12 @@
 ---
 id: DIVERGENCE-LOG
 title: "Jwel / ELYSIAN — Divergence Log"
-version: 0.2.0
+version: 0.3.1
 status: Draft
 owner: Architecture
 reviewers: []
 created: 2026-10-28
-updated: 2026-10-28
+updated: 2026-12-30
 milestone: M8
 category: Decision
 priority: High
@@ -52,8 +52,11 @@ revise the spec; never log it here.
 | DIV-001 | `DOM-SHIPPING` §7 | Allowed: Order, Inventory | `shipping.module.ts` imports `AuditLogModule` | `e96ef84`; Oriveda review 2026-10-28 | spec-updated | | 2026-10-28 |
 | DIV-002 | `DOM-SHIPPING` §7 | Allowed: Order, Inventory | `static-zone-shipping.provider.ts` reads `SettingsService` | `e96ef84`; Oriveda review 2026-10-28 | spec-updated | | 2026-10-28 |
 | DIV-003 | `DOM-SHIPPING` §5 | Publishes `ShipmentPickedUp`, `ShipmentInTransit`, … (`ARCHITECTURE.md` naming) | `events.ts` names them `shipment.picked_up`, `shipment.in_transit`, … (the bus's `context.verb` convention) | `eae42cc`; PE review 2026-10-28 | spec-updated | | 2026-10-28 |
-| DIV-004 | `DOM-SHIPPING` (whole spec; `risk: High`) | Oriveda `ADR-0005` rules 2 and 5: a High-tier spec is Frozen before any slice touching it is built, and before a release ships its behaviour | Spec is Draft 0.4.0 while Phases 0–1 (serviceability, shipment tables, webhook, `shipment.*` events) are live in production (`cbbc76d`) | adoption — Oriveda `8ed8df1` | open | 2026-12-15 | |
-| DIV-005 | `FEAT-SHIPPING` (whole spec; `risk: High`) | Same rules as DIV-004 | Spec is Proposal 0.2.0 while its Phase 0–1 acceptance criteria are live in production | adoption — Oriveda `8ed8df1` | open | 2026-12-15 | |
+| DIV-004 | `DOM-SHIPPING` (whole spec; `risk: High`) | Oriveda `ADR-0005` rules 2 and 5: a High-tier spec is Frozen before any slice touching it is built, and before a release ships its behaviour | Spec is Draft 0.4.0 while Phases 0–1 (serviceability, shipment tables, webhook, `shipment.*` events) are live in production (`cbbc76d`) | adoption — Oriveda `8ed8df1` | spec-updated | 2026-12-15 | 2026-12-30 |
+| DIV-005 | `FEAT-SHIPPING` (whole spec; `risk: High`) | Same rules as DIV-004 | Spec is Proposal 0.2.0 while its Phase 0–1 acceptance criteria are live in production | adoption — Oriveda `8ed8df1` | spec-updated | 2026-12-15 | 2026-12-30 |
+| DIV-006 | `DOM-SHIPPING` §6 | `shipments` has `awbNumber` and `insured`; eight statuses, without `CANCELLED` | The column is `awbCode`, there is no `insured`, `lastEventAt` exists, and `CANCELLED` is a ninth status | `eae42cc`; spec review 2026-12-30 | spec-updated | | 2026-12-30 |
+| DIV-007 | `DOM-SHIPPING` §3 Invariants 2 and 5, §4 | Written as in force: a deliverability check at checkout, a 48-hour limit on failed deliveries, and the shipment, tracking and failed-delivery routes | None of it is built | `eae42cc`; spec review 2026-12-30 | spec-updated | | 2026-12-30 |
+| DIV-008 | `DOM-SHIPPING` §2, §4, §6 | No mention of pincode exceptions | The table and four admin routes are live (`FEAT-DELIVERY-ESTIMATE`) | `ADR-0024` build; spec review 2026-12-30 | spec-updated | | 2026-12-30 |
 
 ### Notes
 
@@ -82,3 +85,16 @@ dated rather than done in this change.
 with the reason written here. A second move is the "grandfathering became
 deferral" signal Oriveda `ADR-0007` names in its revisit criteria, and goes to
 the owner instead.
+
+**DIV-004, DIV-005: overdue since 2026-12-15.** The date passed without action,
+and no extension was asked for. The client's inputs had not arrived, so the
+owner decided on 2026-12-29 to settle the scope without them. The closing move
+above is the one being used: both specs are narrowed to what is built, and each
+unbuilt part is listed in `DOM-SHIPPING` §9 with the point by which it is
+needed. Both rows closed on 2026-12-30, when the owner approved the two specs
+and they were Frozen at 1.0.0.
+
+**DIV-006, DIV-007, DIV-008.** Found while checking `DOM-SHIPPING` against the
+code. In each case the code was right, or the rule was ahead of it, so the spec
+changed. The rules in DIV-007 were not dropped: they are D1, D3, D5 and D7 in
+`DOM-SHIPPING` §9.
