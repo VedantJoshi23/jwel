@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api/client';
 import { createReturn } from '@/lib/api/returns';
-import type { OrderItem, ReturnReason } from '@/lib/api/types';
+import type { CustomerReturn, OrderItem, ReturnReason } from '@/lib/api/types';
 
 const REASONS: Array<{ value: ReturnReason; label: string }> = [
   { value: 'SIZE_ISSUE', label: 'It does not fit' },
@@ -31,7 +31,8 @@ export function RequestReturnForm({
 }: {
   token: string;
   item: OrderItem;
-  onRequested: () => void;
+  /** Given the server's own record of the request it accepted. */
+  onRequested: (created: CustomerReturn) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<ReturnReason>('SIZE_ISSUE');
@@ -44,9 +45,9 @@ export function RequestReturnForm({
     setSubmitting(true);
     setError('');
     try {
-      await createReturn(token, { orderItemId: item.id, reason, notes: notes.trim() || undefined });
+      const created = await createReturn(token, { orderItemId: item.id, reason, notes: notes.trim() || undefined });
       setOpen(false);
-      onRequested();
+      onRequested(created);
     } catch (err) {
       // The API's own message, not a generic one. It is the only place that
       // knows *why* — most often that the return window has closed, and it
