@@ -2,12 +2,12 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useCart } from '@/hooks/use-cart';
 import { useCartDrawer } from '@/lib/cart-drawer-store';
 import { QuantityStepper } from '@/components/product/quantity-stepper';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogCloseIcon, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { getProductStockImage } from '@/lib/jewellery-images';
 import { formatMinorUnits } from '@/lib/money';
 import type { CartLine } from '@/hooks/use-cart';
@@ -91,70 +91,62 @@ export function CartDrawer() {
   const { lines, updateQuantity, removeLine, subtotalMinorUnits, itemCount } = useCart();
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={setOpen}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[70] bg-black/40 motion-safe:animate-[fade-in_180ms_ease-out]" />
-        <Dialog.Content
-          className="fixed inset-y-0 right-0 z-[70] flex w-full max-w-[420px] flex-col bg-surface shadow-glass-lg motion-safe:animate-[slide-in-right_260ms_cubic-bezier(0.22,1,0.36,1)]"
-          aria-describedby={undefined}
-        >
-          <div className="flex items-center justify-between border-b border-border px-5 py-4">
-            <Dialog.Title className="font-display text-lg font-bold">
-              {itemCount === 1 ? 'Your bag · 1 piece' : `Your bag · ${itemCount} pieces`}
-            </Dialog.Title>
-            <Dialog.Close
-              aria-label="Close your bag"
-              className="text-ink-secondary transition-colors hover:text-ink-primary"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </Dialog.Close>
+    <Dialog open={isOpen} onOpenChange={setOpen}>
+      <DialogContent
+        className="inset-y-0 right-0 flex w-full max-w-[420px] flex-col motion-safe:animate-[slide-in-right_260ms_cubic-bezier(0.22,1,0.36,1)]"
+        aria-describedby={undefined}
+      >
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <DialogTitle>
+            {itemCount === 1 ? 'Your bag · 1 piece' : `Your bag · ${itemCount} pieces`}
+          </DialogTitle>
+          <DialogCloseIcon label="Close your bag" />
+        </div>
+
+        {lines.length === 0 ? (
+          // Reachable: remove the last line without closing the drawer.
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+            <p className="text-ink-secondary">Your bag is empty.</p>
+            <Button asChild variant="secondary" onClick={close}>
+              <Link href="/collections/all">Continue shopping</Link>
+            </Button>
           </div>
+        ) : (
+          <>
+            <ul className="flex-1 overflow-y-auto px-5">
+              {lines.map((line) => (
+                <DrawerLine
+                  key={line.id}
+                  line={line}
+                  onQuantityChange={(quantity) => void updateQuantity(line.id, quantity)}
+                  onRemove={() => void removeLine(line.id)}
+                />
+              ))}
+            </ul>
 
-          {lines.length === 0 ? (
-            // Reachable: remove the last line without closing the drawer.
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-              <p className="text-ink-secondary">Your bag is empty.</p>
-              <Button asChild variant="secondary" onClick={close}>
-                <Link href="/collections/all">Continue shopping</Link>
-              </Button>
-            </div>
-          ) : (
-            <>
-              <ul className="flex-1 overflow-y-auto px-5">
-                {lines.map((line) => (
-                  <DrawerLine
-                    key={line.id}
-                    line={line}
-                    onQuantityChange={(quantity) => void updateQuantity(line.id, quantity)}
-                    onRemove={() => void removeLine(line.id)}
-                  />
-                ))}
-              </ul>
-
-              <div className="border-t border-border px-5 py-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-ink-secondary">Subtotal</span>
-                  <span className="font-display text-lg font-bold">
-                    {formatMinorUnits(subtotalMinorUnits)}
-                  </span>
-                </div>
-                {/* Said here rather than discovered at the last step. */}
-                <p className="mt-1 text-xs text-ink-muted">
-                  Shipping and taxes are calculated at checkout.
-                </p>
-                <div className="mt-4 space-y-2.5">
-                  <Button asChild size="l" className="w-full" onClick={close}>
-                    <Link href="/checkout">Checkout</Link>
-                  </Button>
-                  <Button asChild variant="secondary" className="w-full" onClick={close}>
-                    <Link href="/cart">View bag</Link>
-                  </Button>
-                </div>
+            <div className="border-t border-border px-5 py-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-ink-secondary">Subtotal</span>
+                <span className="font-display text-lg font-bold">
+                  {formatMinorUnits(subtotalMinorUnits)}
+                </span>
               </div>
-            </>
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+              {/* Said here rather than discovered at the last step. */}
+              <p className="mt-1 text-xs text-ink-muted">
+                Shipping and taxes are calculated at checkout.
+              </p>
+              <div className="mt-4 space-y-2.5">
+                <Button asChild size="l" className="w-full" onClick={close}>
+                  <Link href="/checkout">Checkout</Link>
+                </Button>
+                <Button asChild variant="secondary" className="w-full" onClick={close}>
+                  <Link href="/cart">View bag</Link>
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
