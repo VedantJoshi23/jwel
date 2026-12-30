@@ -1,13 +1,13 @@
 ---
 id: STD-CICD
 title: 'Jwel / ELYSIAN — Standard: CI/CD'
-version: 1.1.0
+version: 1.2.0
 status: Frozen
 owner: Architecture
 reviewers:
   - Vedant
 created: 2026-08-07
-updated: 2026-09-09
+updated: 2026-12-30
 milestone: M4
 category: Standards
 priority: High
@@ -17,6 +17,7 @@ depends_on:
 required_by: []
 related_decisions:
   - ADR-0017
+  - ADR-0038
 related_documents: []
 related_domains: []
 related_features: []
@@ -108,9 +109,14 @@ CI may use a different package manager from the one `package.json` declares
 with the reason stated. Rule 4 removes the need for this exception once
 resolved.
 
+**Rule 2, a change to documents only** (`ADR-0038`). The tests, typecheck and
+lint are skipped when a pull request changes nothing but documents and `main`
+was green where it starts. The document and boundary checks still run.
+
 ## Enforcement
 
-- Rules 1, 2, 5: **CI configuration** itself.
+- Rules 1, 2, 5: **CI configuration** itself. After a merge, a pull request's
+  green run on the same files counts (`ADR-0038`).
 - Rule 3: human review, and cheaply testable — run each declared command and
   confirm it does something.
 - Rule 4: repository review.
